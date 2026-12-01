@@ -69,10 +69,12 @@ function el(tag, attrs = {}, ...children) {
 
 const norm = (s) => s.toLocaleLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
 
+const NAME_RULE = "Enter the character's first and last name (letters only, up to 50 characters).";
+
 function cleanName(s) {
-  // Forever names are first and last name: letters, with single spaces between words
+  // Forever names are first and last name (both required): letters, single spaces between words
   s = (s || "").trim().replace(/\s+/g, " ");
-  if (s.length < 2 || s.length > 50 || !/^\p{L}+( \p{L}+)*$/u.test(s)) return null;
+  if (s.length > 50 || !/^\p{L}+( \p{L}+)+$/u.test(s)) return null;
   return s.split(" ").map((w) => w.charAt(0).toLocaleUpperCase() + w.slice(1).toLocaleLowerCase()).join(" ");
 }
 
@@ -460,7 +462,7 @@ function card(item, prof, crafterHits) {
   if (editable && state.openForm === k) {
     const input = el("input", {
       type: "text",
-      placeholder: "Character",
+      placeholder: "First Last",
       maxlength: "50",
       autocomplete: "off",
       "aria-label": "Character name",
@@ -469,7 +471,7 @@ function card(item, prof, crafterHits) {
     const submit = (e) => {
       e.preventDefault();
       const n = cleanName(input.value);
-      if (!n) { toast("Character names are letters and spaces, 2 to 50 long.", { error: true }); return; }
+      if (!n) { toast(NAME_RULE, { error: true }); return; }
       rememberName(n);
       state.openForm = null;
       if (item.crafters.some((c) => sameName(c, n))) { toast(`${n} is already on ${item.name}`); render(); return; }
@@ -579,7 +581,7 @@ function setupAddItem() {
     const name = String(f.get("name") || "").trim();
     const n = cleanName(String(f.get("character") || ""));
     if (!name) { toast("Add the item's name.", { error: true }); return; }
-    if (!n) { toast("Character names are letters and spaces, 2 to 50 long.", { error: true }); return; }
+    if (!n) { toast(NAME_RULE, { error: true }); return; }
     rememberName(n);
     dlg.close();
     e.target.reset();
@@ -644,7 +646,7 @@ function setupImport() {
     if (!area.value.trim()) return;
     if (!parsed) { preview.append(el("p", { class: "import-bad" }, "That doesn't look like a Precision Crafting export. It should start with PCX1|")); return; }
     const who = cleanName(nameInput.value);
-    if (!who) { preview.append(el("p", { class: "import-bad" }, "Enter a character name (letters and spaces, 2 to 50 long).")); return; }
+    if (!who) { preview.append(el("p", { class: "import-bad" }, NAME_RULE)); return; }
     parsed.character = who;
     preview.append(el("p", {}, "Saving as: ", el("b", {}, who)));
     preview.append(el("ul", {}, parsed.profs.map((p) => el("li", {},

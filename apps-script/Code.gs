@@ -22,6 +22,7 @@ const FEATURED_HEADERS = ['Added', 'Type', 'Item ID'];
 const SETTINGS_NAME = 'Settings';
 const PROFESSIONS = ['Alchemy', 'Blacksmithing', 'Enchanting', 'Engineering', 'Leatherworking', 'Tailoring', 'Cooking'];
 const MAX_ROWS = 5000;
+const NAME_RULE = "Enter the character's first and last name (letters only, up to 50 characters).";
 
 function doGet() {
   return json_({ ok: true, rows: readRows_(), featured: readFeatured_() });
@@ -60,8 +61,8 @@ function doPost(e) {
     }
 
     const sh = sheet_();
-    const character = cleanName_(req.character);
-    if (!character) return json_({ ok: false, error: 'Character names are letters and spaces, 2 to 50 long.' });
+    const character = cleanName_(req.character, req.action === 'remove');
+    if (!character) return json_({ ok: false, error: NAME_RULE });
 
     const values = sh.getDataRange().getValues();
     const matches = [];
@@ -94,7 +95,7 @@ function doPost(e) {
 
 function bulk_(req) {
   const character = cleanName_(req.character);
-  if (!character) return json_({ ok: false, error: 'Character names are letters and spaces, 2 to 50 long.' });
+  if (!character) return json_({ ok: false, error: NAME_RULE });
   const items = Array.isArray(req.items) ? req.items.slice(0, 2000) : [];
   const replace = (Array.isArray(req.replaceProfessions) ? req.replaceProfessions : [])
     .map((p) => PROFESSIONS.find((x) => x.toLowerCase() === String(p).toLowerCase())).filter(Boolean);
@@ -196,10 +197,12 @@ function tab_(name, headers) {
   return sh;
 }
 
-function cleanName_(s) {
-  // Forever names are first and last name: letters, with single spaces between words
+function cleanName_(s, allowSingle) {
+  // Forever names are first and last name (both required): letters, single spaces between words.
+  // allowSingle lets older one-word names still be removed.
   s = String(s || '').trim().replace(/\s+/g, ' ');
-  if (s.length < 2 || s.length > 50 || !/^\p{L}+( \p{L}+)*$/u.test(s)) return '';
+  const re = allowSingle ? /^\p{L}+( \p{L}+)*$/u : /^\p{L}+( \p{L}+)+$/u;
+  if (s.length < 2 || s.length > 50 || !re.test(s)) return '';
   return s.split(' ').map(function (w) { return w.charAt(0).toLocaleUpperCase() + w.slice(1).toLocaleLowerCase(); }).join(' ');
 }
 
