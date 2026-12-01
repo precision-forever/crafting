@@ -10,7 +10,8 @@ env.saved.recipes = env.saved.recipes or {}
 local db = env.saved.recipes
 
 local function msg(text)
-  DEFAULT_CHAT_FRAME:AddMessage("|cfff0c35aPrecision Crafting:|r " .. text)
+  -- ForeverAuras doesn't allow DEFAULT_CHAT_FRAME:AddMessage from auras; print is allowed
+  print("|cfff0c35aPrecision Crafting:|r " .. text)
 end
 
 local function currentProfession()
