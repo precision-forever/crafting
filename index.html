@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=24">
 
   <!-- Wowhead tooltips: in-game style item/spell tooltips on hover -->
   <script>const whTooltips = { colorLinks: false, iconizeLinks: true, renameLinks: false, iconSize: "small" };</script>
@@ -42,6 +42,7 @@
               <option value="crafters">Most crafters</option>
             </select>
           </label>
+          <button class="btn btn-ghost" id="import-btn" type="button">Import</button>
           <button class="btn btn-ghost" id="add-new-item" type="button">+ Add an item</button>
         </div>
       </div>
@@ -80,6 +81,29 @@
     </form>
   </dialog>
 
+  <dialog id="import" class="dialog dialog-wide">
+    <form method="dialog">
+      <h3>Import your recipes</h3>
+      <ol class="steps">
+        <li>Install the <a href="downloads/PrecisionCrafting.zip" download>Precision Crafting addon</a> (unzip it into your <code>Interface\AddOns</code> folder).</li>
+        <li>In game, open each of your profession windows once, then type <code>/pc</code>.</li>
+        <li>Press Ctrl+C in the box that pops up, and paste it below.</li>
+      </ol>
+      <label>Export line
+        <textarea name="data" rows="3" spellcheck="false" placeholder="PCX1|Soggy|Alchemy:i13510,i13512,..."></textarea>
+      </label>
+      <div class="import-preview" aria-live="polite"></div>
+      <label class="check">
+        <input type="checkbox" name="replace" checked>
+        Remove my name from recipes in these professions that aren't in this import
+      </label>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" type="button" data-close>Cancel</button>
+        <button class="btn btn-gold" type="submit" disabled>Import</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="officer" class="dialog">
     <form method="dialog">
       <h3>Officer password</h3>
@@ -96,6 +120,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=23"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>

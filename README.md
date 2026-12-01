@@ -46,3 +46,14 @@ python -m http.server 8000
 ```
 
 Then open http://localhost:8000.
+
+## Bulk import (addon)
+
+Guild members can import all their known recipes at once:
+
+1. Install the addon from `downloads/PrecisionCrafting.zip` (source in `addon/`) into `World of Warcraft\_forever_\Interface\AddOns`.
+2. In game, open each profession window once, then type `/pc`. (`/pc reset` clears what it saved.)
+3. Copy the line from the popup and paste it into **Import** on the site.
+
+The export line looks like `PCX1|Character|Alchemy:i13510,i13512|Enchanting:s20034`.
+`i` = the item the recipe makes, `s` = the recipe's spell ID (used for enchants).

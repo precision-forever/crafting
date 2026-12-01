@@ -1,0 +1,183 @@
+-- Precision Crafting exporter
+-- Open each of your profession windows once, then type /pc to get a line
+-- you can paste into the Import box on https://precision-forever.github.io/crafting/
+--
+-- Export format (one line):
+--   PCX1|<Character>|<Profession>:i<itemID>,s<spellID>,...|<Profession>:...
+--   i = the item the recipe makes, s = the recipe's spell (used for enchants)
+
+local ADDON = ...
+PrecisionCraftingDB = PrecisionCraftingDB or {}
+
+local function msg(text)
+  DEFAULT_CHAT_FRAME:AddMessage("|cfff0c35aPrecision Crafting:|r " .. text)
+end
+
+-- Name of the profession currently shown in the profession window
+local function currentProfession()
+  if C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo then
+    local info = C_TradeSkillUI.GetBaseProfessionInfo()
+    if info then
+      local name = info.parentProfessionName or info.professionName
+      if name and name ~= "" then return name end
+    end
+  end
+  if GetTradeSkillLine then
+    local name = GetTradeSkillLine()
+    if name and name ~= "UNKNOWN" then return name end
+  end
+  return nil
+end
+
+-- Modern profession window (C_TradeSkillUI)
+local function scanModern()
+  if not (C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs) then return nil end
+  local ids = C_TradeSkillUI.GetAllRecipeIDs()
+  if not ids or #ids == 0 then return nil end
+  local out = {}
+  for _, recipeID in ipairs(ids) do
+    local info = C_TradeSkillUI.GetRecipeInfo and C_TradeSkillUI.GetRecipeInfo(recipeID)
+    if info and info.learned then
+      local itemID
+      if C_TradeSkillUI.GetRecipeOutputItemData then
+        local ok, data = pcall(C_TradeSkillUI.GetRecipeOutputItemData, recipeID)
+        if ok and data then itemID = data.itemID end
+      end
+      out[#out + 1] = itemID and ("i" .. itemID) or ("s" .. recipeID)
+    end
+  end
+  return out
+end
+
+-- Older profession window (GetTradeSkill* / GetCraft* for enchanting)
+local function scanClassic()
+  local out = {}
+  if GetNumTradeSkills then
+    for i = 1, GetNumTradeSkills() do
+      local _, kind = GetTradeSkillInfo(i)
+      if kind and kind ~= "header" then
+        local link = GetTradeSkillItemLink(i)
+        local itemID = link and link:match("item:(%d+)")
+        local spellID = link and link:match("enchant:(%d+)")
+        if itemID then out[#out + 1] = "i" .. itemID
+        elseif spellID then out[#out + 1] = "s" .. spellID end
+      end
+    end
+  end
+  if GetNumCrafts and (GetCraftDisplaySkillLine == nil or GetCraftDisplaySkillLine()) then
+    for i = 1, GetNumCrafts() do
+      local _, _, kind = GetCraftInfo(i)
+      if kind and kind ~= "header" then
+        local link = GetCraftItemLink(i)
+        local spellID = link and link:match("enchant:(%d+)")
+        local itemID = link and link:match("item:(%d+)")
+        if spellID then out[#out + 1] = "s" .. spellID
+        elseif itemID then out[#out + 1] = "i" .. itemID end
+      end
+    end
+  end
+  return #out > 0 and out or nil
+end
+
+local function scan()
+  local prof = currentProfession()
+  if not prof then return end
+  local recipes = scanModern() or scanClassic()
+  if not recipes or #recipes == 0 then return end
+  PrecisionCraftingDB[prof] = recipes
+  return prof, #recipes
+end
+
+local function exportLine()
+  local parts = { "PCX1", UnitName("player") }
+  local profs = {}
+  for prof in pairs(PrecisionCraftingDB) do profs[#profs + 1] = prof end
+  table.sort(profs)
+  for _, prof in ipairs(profs) do
+    parts[#parts + 1] = prof .. ":" .. table.concat(PrecisionCraftingDB[prof], ",")
+  end
+  return table.concat(parts, "|"), #profs
+end
+
+-- Copy window
+local frame
+local function showExport()
+  scan() -- pick up the open window if there is one
+  local line, count = exportLine()
+  if count == 0 then
+    msg("open each of your profession windows once, then type /pc again.")
+    return
+  end
+  if not frame then
+    frame = CreateFrame("Frame", "PrecisionCraftingExport", UIParent, "BackdropTemplate")
+    frame:SetSize(520, 150)
+    frame:SetPoint("CENTER")
+    frame:SetFrameStrata("DIALOG")
+    frame:SetMovable(true)
+    frame:EnableMouse(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", frame.StartMoving)
+    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+    if frame.SetBackdrop then
+      frame:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+        tile = true, tileSize = 32, edgeSize = 32,
+        insets = { left = 11, right = 12, top = 12, bottom = 11 },
+      })
+    end
+    frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    frame.title:SetPoint("TOP", 0, -18)
+    frame.hint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    frame.hint:SetPoint("TOP", frame.title, "BOTTOM", 0, -6)
+    frame.hint:SetText("Press Ctrl+C to copy, then paste it into Import on the site.")
+    frame.box = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+    frame.box:SetSize(470, 24)
+    frame.box:SetPoint("TOP", frame.hint, "BOTTOM", 0, -14)
+    frame.box:SetAutoFocus(true)
+    frame.box:SetScript("OnEscapePressed", function() frame:Hide() end)
+    frame.box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(frame.line); self:HighlightText() end end)
+    local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    close:SetSize(90, 22)
+    close:SetPoint("BOTTOM", 0, 16)
+    close:SetText(CLOSE or "Close")
+    close:SetScript("OnClick", function() frame:Hide() end)
+    tinsert(UISpecialFrames, "PrecisionCraftingExport")
+  end
+  local profs = {}
+  for prof, list in pairs(PrecisionCraftingDB) do profs[#profs + 1] = prof .. " (" .. #list .. ")" end
+  table.sort(profs)
+  frame.title:SetText("Precision Crafting: " .. table.concat(profs, ", "))
+  frame.line = line
+  frame:Show()
+  frame.box:SetText(line)
+  frame.box:SetFocus()
+  frame.box:HighlightText()
+end
+
+-- Save recipes whenever a profession window is opened or updated
+local saved = {}
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "CRAFT_SHOW", "CRAFT_UPDATE" }) do
+  pcall(ev.RegisterEvent, ev, e)
+end
+ev:SetScript("OnEvent", function()
+  C_Timer.After(0.5, function()
+    local prof, n = scan()
+    if prof and saved[prof] ~= n then
+      saved[prof] = n
+      msg(("saved %d %s recipes. Type |cffffffff/pc|r to export."):format(n, prof))
+    end
+  end)
+end)
+
+SLASH_PRECISIONCRAFTING1 = "/pc"
+SLASH_PRECISIONCRAFTING2 = "/precisioncrafting"
+SlashCmdList.PRECISIONCRAFTING = function(arg)
+  if arg == "reset" then
+    wipe(PrecisionCraftingDB)
+    msg("cleared saved recipes. Open your profession windows again.")
+    return
+  end
+  showExport()
+end

@@ -578,6 +578,90 @@ function setupAddItem() {
   });
 }
 
+/* ---------- Bulk import from the addon ---------- */
+function parseImport(text) {
+  const t = (text || "").replace(/\r/g, "");
+  const at = t.indexOf("PCX1|");
+  if (at < 0) return null;
+  const line = t.slice(at).split("\n")[0].trim();
+  const parts = line.split("|");
+  const character = cleanName(parts[1]);
+  const index = new Map();
+  for (const p of state.catalog.professions) {
+    for (const it of p.items) index.set(keyOf(it.type || "item", it.id), { it, prof: p.name });
+  }
+  for (const r of state.rows) if (!index.has(keyOf(r.type, r.id))) index.set(keyOf(r.type, r.id), { it: r, prof: r.profession });
+  const profs = [];
+  const items = [];
+  for (const chunk of parts.slice(2)) {
+    const i = chunk.indexOf(":");
+    if (i < 1) continue;
+    const name = chunk.slice(0, i).trim();
+    const prof = state.catalog.professions.find((p) => sameName(p.name, name));
+    const tokens = chunk.slice(i + 1).split(",").filter(Boolean);
+    let matched = 0;
+    for (const t of tokens) {
+      const m = t.match(/^([is])(\d+)$/);
+      if (!m) continue;
+      const hit = index.get(keyOf(m[1] === "s" ? "spell" : "item", +m[2]));
+      if (!hit || !prof) continue;
+      matched++;
+      items.push({ type: hit.it.type || "item", id: hit.it.id, name: hit.it.name, profession: prof.name });
+    }
+    profs.push({ name, known: !!prof, total: tokens.length, matched });
+  }
+  return { character, profs, items };
+}
+
+function setupImport() {
+  const dlg = $("#import");
+  const btn = $("#import-btn");
+  if (!dlg || !btn) return;
+  if (!API_URL) { btn.hidden = true; return; }
+  const form = dlg.querySelector("form");
+  const area = form.querySelector("textarea");
+  const preview = form.querySelector(".import-preview");
+  const submit = form.querySelector("button[type=submit]");
+  let parsed = null;
+
+  const refresh = () => {
+    parsed = parseImport(area.value);
+    preview.replaceChildren();
+    submit.disabled = true;
+    if (!area.value.trim()) return;
+    if (!parsed) { preview.append(el("p", { class: "import-bad" }, "That doesn't look like a Precision Crafting export. It should start with PCX1|")); return; }
+    if (!parsed.character) { preview.append(el("p", { class: "import-bad" }, "Couldn't read the character name.")); return; }
+    preview.append(el("p", {}, "Character: ", el("b", {}, parsed.character)));
+    preview.append(el("ul", {}, parsed.profs.map((p) => el("li", {},
+      el("b", {}, p.name), ": ",
+      p.known ? `${p.matched} of ${p.total} recipes found on the site` : "not tracked on this site, skipped"))));
+    submit.disabled = parsed.items.length === 0;
+    submit.textContent = parsed.items.length ? `Import ${parsed.items.length} recipes` : "Import";
+  };
+  area.addEventListener("input", refresh);
+  dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+  btn.addEventListener("click", () => { area.value = ""; refresh(); dlg.showModal(); area.focus(); });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!parsed || !parsed.items.length) return;
+    submit.disabled = true;
+    submit.replaceChildren(el("span", { class: "chip-spin" }), " Importing…");
+    try {
+      const replaceProfessions = form.querySelector("[name=replace]").checked
+        ? parsed.profs.filter((p) => p.known).map((p) => p.name) : [];
+      const data = await send({ action: "bulk", character: parsed.character, items: parsed.items, replaceProfessions });
+      rememberName(parsed.character);
+      dlg.close();
+      toast(`Added ${parsed.character} to ${data.added} new recipe${data.added === 1 ? "" : "s"}` + (data.removed ? `, removed ${data.removed}` : "") + ".");
+      render();
+    } catch (err) {
+      toast(err.message || "Import failed. Try again.", { error: true });
+      refresh();
+    }
+  });
+}
+
 /* ---------- Init ---------- */
 function syncTopbar() {
   const bar = document.querySelector(".topbar");
@@ -622,6 +706,7 @@ async function init() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden && state.openForm === null) loadRows(); });
 
   try { setupAddItem(); } catch (e) { console.error(e); }
+  try { setupImport(); } catch (e) { console.error(e); }
   update();
   loadRows();
 }

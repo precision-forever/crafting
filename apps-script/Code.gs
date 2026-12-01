@@ -7,6 +7,9 @@
  * POST -> body (text/plain JSON):
  *   { action: "add"|"remove", type, id, name, profession, character }
  *   { action: "feature"|"unfeature", type, id, password }   (officers only)
+ *   { action: "bulk", character, items: [{type, id, name, profession}], replaceProfessions: [names] }
+ *     Adds the character to every item; with replaceProfessions, also removes them from
+ *     recipes in those professions that are not in the import.
  *
  * The officer password lives in the "Settings" tab, cell B1. It is never stored in code.
  */
@@ -31,6 +34,8 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: 'Bad request.' });
   }
+
+  if (req.action === 'bulk') return bulk_(req);
 
   const type = req.type === 'spell' ? 'spell' : 'item';
   const id = Number(req.id);
@@ -82,6 +87,52 @@ function doPost(e) {
     }
 
     return json_({ ok: true, rows: readRows_(), featured: readFeatured_() });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function bulk_(req) {
+  const character = cleanName_(req.character);
+  if (!character) return json_({ ok: false, error: 'Character names are letters only, 2 to 24 long.' });
+  const items = Array.isArray(req.items) ? req.items.slice(0, 2000) : [];
+  const replace = (Array.isArray(req.replaceProfessions) ? req.replaceProfessions : [])
+    .map((p) => PROFESSIONS.find((x) => x.toLowerCase() === String(p).toLowerCase())).filter(Boolean);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_();
+    const values = sh.getDataRange().getValues();
+    const lower = character.toLowerCase();
+    const keyOf = (t, i) => (t === 'spell' ? 'spell' : 'item') + ':' + Number(i);
+
+    const want = new Map();
+    for (const it of items) {
+      const id = Number(it.id);
+      const profession = PROFESSIONS.find((p) => p.toLowerCase() === String(it.profession || '').toLowerCase());
+      if (!Number.isInteger(id) || id < 1 || id > 99999999 || !profession) continue;
+      want.set(keyOf(it.type, id), { type: it.type === 'spell' ? 'spell' : 'item', id, name: cleanText_(it.name, 80) || ('Item ' + id), profession });
+    }
+
+    // Remove this character's rows that are no longer in the import (only for replaced professions)
+    let removed = 0;
+    const have = new Set();
+    for (let i = values.length - 1; i >= 1; i--) {
+      const r = values[i];
+      if (String(r[5]).toLowerCase() !== lower) continue;
+      const k = keyOf(String(r[1]), r[2]);
+      if (!want.has(k) && replace.indexOf(String(r[4])) >= 0) { sh.deleteRow(i + 1); removed++; }
+      else have.add(k);
+    }
+
+    const toAdd = [];
+    const now = new Date();
+    want.forEach((it, k) => { if (!have.has(k)) toAdd.push([now, it.type, it.id, it.name, it.profession, character]); });
+    if (sh.getLastRow() + toAdd.length > MAX_ROWS) return json_({ ok: false, error: 'The list is full. Ask an officer to tidy it up.' });
+    if (toAdd.length) sh.getRange(sh.getLastRow() + 1, 1, toAdd.length, 6).setValues(toAdd);
+
+    return json_({ ok: true, added: toAdd.length, removed, rows: readRows_(), featured: readFeatured_() });
   } finally {
     lock.releaseLock();
   }

@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Precision Crafting
+## Notes: Exports your known recipes for the Precision Crafting site. Type /pc
+## Author: Precision
+## Version: 1.0
+## SavedVariablesPerCharacter: PrecisionCraftingDB
+
+PrecisionCrafting.lua

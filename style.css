@@ -869,3 +869,28 @@ body { padding-bottom: 44px; }
   .row, .row.editing { grid-template-columns: 1fr auto !important; }
 }
 .c-name .item-link { flex: 0 1 auto; }
+
+/* ---------- Import dialog ---------- */
+.dialog-wide { width: min(560px, calc(100vw - 32px)); }
+.dialog textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: 12px ui-monospace, Consolas, monospace;
+  resize: vertical;
+  outline: none;
+}
+.dialog textarea:focus { border-color: var(--gold-dim); box-shadow: 0 0 0 3px rgba(240, 195, 90, .15); }
+.steps { margin: 4px 0 16px; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.steps code, .import-preview code { color: var(--text); background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+.import-preview { font-size: 13px; margin: -4px 0 12px; }
+.import-preview p { margin: 0 0 4px; }
+.import-preview ul { margin: 0; padding-left: 18px; color: var(--muted); }
+.import-preview b { color: var(--text); }
+.import-bad { color: #f87171; }
+.dialog .check { flex-direction: row; align-items: center; gap: 8px; color: var(--muted); }
+.dialog .check input { width: auto; flex: none; }
+.btn:disabled { opacity: .5; cursor: default; }
