@@ -138,7 +138,10 @@ async function removeCrafter(item, profName, character, { quiet } = {}) {
 function buildProfessions() {
   const profs = state.catalog.professions.map((p) => ({
     ...p,
-    items: p.items.map((it) => ({ type: it.type || "item", id: it.id, name: it.name, crafters: [] })),
+    items: p.items.map((it) => ({
+      type: it.type || "item", id: it.id, name: it.name,
+      skill: it.skill || 0, source: it.source || "", rep: it.rep || "", crafters: [],
+    })),
   }));
   const byKey = new Map();
   profs.forEach((p) => p.items.forEach((it) => byKey.set(keyOf(it.type, it.id), it)));
@@ -150,7 +153,7 @@ function buildProfessions() {
       // An item someone added that isn't in crafts.json yet
       const prof = profs.find((p) => sameName(p.name, r.profession));
       if (!prof) continue;
-      item = { type: r.type, id: r.id, name: r.name, crafters: [] };
+      item = { type: r.type, id: r.id, name: r.name, skill: 0, source: "", rep: "", crafters: [] };
       prof.items.push(item);
       byKey.set(k, item);
     }
@@ -198,7 +201,8 @@ function profButton(id, name, icon, count) {
 function matches(item, q) {
   if (!q) return { show: true, crafterHits: new Set() };
   const crafterHits = new Set(item.crafters.filter((c) => norm(c).includes(q)));
-  const nameHit = norm(item.name).includes(q) || String(item.id) === q;
+  const nameHit = norm(item.name).includes(q) || String(item.id) === q
+    || norm(item.source).includes(q) || norm(item.rep).includes(q);
   return { show: nameHit || crafterHits.size > 0, crafterHits };
 }
 
@@ -213,7 +217,7 @@ function renderItems() {
 
   for (const prof of profs) {
     const cards = [];
-    const items = [...prof.items].sort((a, b) => a.name.localeCompare(b.name));
+    const items = [...prof.items].sort((a, b) => a.skill - b.skill || a.name.localeCompare(b.name));
     for (const item of items) {
       const m = matches(item, q);
       if (!m.show) continue;
@@ -324,6 +328,13 @@ function card(item, prof, crafterHits) {
     el("div", { class: "card-head" },
       el("a", { class: "item-link", href: wowheadUrl(item), target: "_blank", rel: "noopener" }, item.name),
       item.type === "spell" ? el("span", { class: "tag" }, "Enchant") : null,
+    ),
+    el("div", { class: "meta" },
+      el("p", { class: "meta-line" },
+        item.skill ? el("span", { class: "skill" }, item.skill) : null,
+        el("span", { class: "meta-label" }, "Source: "),
+        item.source || "Unknown"),
+      item.rep ? el("p", { class: "meta-line rep" }, el("span", { class: "meta-label" }, "Reputation: "), item.rep) : null,
     ),
     crafters,
     foot,

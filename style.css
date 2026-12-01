@@ -342,6 +342,31 @@ h1 {
   white-space: nowrap;
 }
 
+.meta { display: flex; flex-direction: column; gap: 3px; margin-top: -4px; }
+
+.meta-line {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.meta-label { color: #6b7385; }
+
+.meta-line.rep { color: #c9a75a; }
+.meta-line.rep .meta-label { color: #8f7a4a; }
+
+.skill {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--text);
+  vertical-align: 1px;
+}
+
 .crafters { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .chip {
