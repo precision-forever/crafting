@@ -1,46 +1,45 @@
 # Precision Crafting
 
-A small site that lists WoW Forever professions, the items each one makes, and which players can craft them. Hover any item for the in-game style Wowhead tooltip. Click it to open the item on Wowhead.
+A small site that lists WoW Forever professions, the items each one makes, and which guild members can craft them. Hover any item for the in-game style Wowhead tooltip. Click it to open the item on Wowhead.
 
-## Add your name to an item
+Live site: https://precision-forever.github.io/crafting/
 
-1. On the site, click **+ I can craft this** on the item.
-2. GitHub opens a short form with the item already filled in. Type your character name and click **Submit new issue**.
-3. A bot adds you to the list, replies on the issue, and closes it. The site updates in about a minute.
+## Adding your name
 
-Use **Remove my name** the same way to take yourself off.
+- Click **+ I can craft this** on an item, type your character name, and press **Add**. The site remembers your name for next time.
+- To take a name off, hover the name and click the **×**.
+- **Item not listed?** Click **+ Add an item**, paste the Wowhead Forever link (for example `https://www.wowhead.com/forever/item=13510`), and fill in the item name and profession.
 
-**Item not listed?** Click **+ Add an item**, paste the Wowhead Forever link (for example `https://www.wowhead.com/forever/item=13510`), and fill in the item name and profession.
+No account needed. Anyone with the link can add or remove names.
 
-You need a free GitHub account to submit the form.
+## How it works
 
-## Setup (one time, for the repo owner)
+- **The item list** is `data/crafts.json` in this repo.
+- **The names** live in a Google Sheet called "Precision Crafting - Crafters", tab "Crafters". You can view, fix, or delete rows there directly.
+- A Google Apps Script web app (`apps-script/Code.gs`) sits between the site and the Sheet. Its URL is `API_URL` at the top of `app.js`.
 
-1. Create a new public repo on GitHub, for example `crafting`, and upload all these files (keep the `.github` folder).
-2. **Settings → Pages**: Source = *Deploy from a branch*, Branch = `main`, folder `/ (root)`. Save.
-3. **Settings → Actions → General → Workflow permissions**: pick *Read and write permissions*. Save.
-4. **Issues → Labels**: create a label named `crafter-request` (the form adds it, and the bot only runs on issues with it).
-5. Open `https://<your-user-or-org>.github.io/crafting/`.
+### Changing the Apps Script
 
-The site figures out the repo from the `github.io` address. If you use a custom domain, set `REPO_OVERRIDE` at the top of `app.js` to `precision-forever/crafting`.
+1. Open the "Precision Crafting API" project at https://script.google.com.
+2. Edit the code (keep `apps-script/Code.gs` in this repo in sync).
+3. **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy.** This keeps the same URL, so the site doesn't need to change.
 
-## Editing the list by hand
+## Editing the item list by hand
 
-Everything lives in `data/crafts.json`. Each item looks like this:
+Each item in `data/crafts.json` looks like this:
 
 ```json
-{ "type": "item", "id": 13510, "name": "Flask of the Titans", "crafters": ["Soggy"] }
+{ "type": "item", "id": 13510, "name": "Flask of the Titans" }
 ```
 
 - `type` is `item` for things you make, or `spell` for enchants (enchants link to the spell on Wowhead).
 - `id` is the number in the Wowhead link (`.../forever/item=13510`).
-- To add a profession, copy one of the profession blocks and change `id`, `name` and `icon` (the icon name from Wowhead, like `trade_alchemy`). Also add it to the Profession dropdown in `.github/ISSUE_TEMPLATE/crafter.yml`.
+- Items people add on the site are saved in the Sheet, so you don't have to put them here. Moving them into this file is optional.
+- To add a profession, copy one of the profession blocks and change `id`, `name` and `icon` (the icon name from Wowhead, like `trade_alchemy`). Also add it to `PROFESSIONS` in the Apps Script.
 
-The starting items are a few well-known recipes from the original game, as examples. Swap them for whatever your guild cares about.
+The starting items are a few well-known recipes from the original game, as examples.
 
 ## Run it locally
-
-Browsers block loading the JSON file straight from disk, so use a tiny local server:
 
 ```
 python -m http.server 8000

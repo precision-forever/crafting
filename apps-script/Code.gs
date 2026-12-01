@@ -1,0 +1,110 @@
+/**
+ * Precision Crafting: backend for the crafters list.
+ * Standalone Apps Script project that reads/writes the Google Sheet below.
+ * Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
+ *
+ * GET  -> { ok, rows: [{type, id, name, profession, character}] }
+ * POST -> body (text/plain JSON): { action: "add"|"remove", type, id, name, profession, character }
+ */
+
+const SPREADSHEET_ID = '1oEZPzEYAfN8AQWGolJVUfvi812NYzcZFYjJV9Y6WBlk'; // Precision Crafting - Crafters
+const SHEET_NAME = 'Crafters';
+const HEADERS = ['Added', 'Type', 'Item ID', 'Item Name', 'Profession', 'Character'];
+const PROFESSIONS = ['Alchemy', 'Blacksmithing', 'Enchanting', 'Engineering', 'Leatherworking', 'Tailoring', 'Cooking', 'First Aid'];
+const MAX_ROWS = 5000;
+
+function doGet() {
+  return json_({ ok: true, rows: readRows_() });
+}
+
+function doPost(e) {
+  let req;
+  try {
+    req = JSON.parse(e.postData.contents);
+  } catch (err) {
+    return json_({ ok: false, error: 'Bad request.' });
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = sheet_();
+    const character = cleanName_(req.character);
+    if (!character) return json_({ ok: false, error: 'Character names are letters only, 2 to 24 long.' });
+
+    const type = req.type === 'spell' ? 'spell' : 'item';
+    const id = Number(req.id);
+    if (!Number.isInteger(id) || id < 1 || id > 99999999) return json_({ ok: false, error: 'That item ID looks wrong.' });
+
+    const values = sh.getDataRange().getValues();
+    const matches = [];
+    for (let i = 1; i < values.length; i++) {
+      const r = values[i];
+      if (String(r[1]) === type && Number(r[2]) === id && String(r[5]).toLowerCase() === character.toLowerCase()) {
+        matches.push(i + 1); // sheet row number
+      }
+    }
+
+    if (req.action === 'remove') {
+      matches.reverse().forEach((row) => sh.deleteRow(row));
+    } else if (req.action === 'add') {
+      if (!matches.length) {
+        if (values.length > MAX_ROWS) return json_({ ok: false, error: 'The list is full. Ask an officer to tidy it up.' });
+        const profession = PROFESSIONS.find((p) => p.toLowerCase() === String(req.profession || '').toLowerCase());
+        if (!profession) return json_({ ok: false, error: 'Pick a profession.' });
+        const name = cleanText_(req.name, 80) || ('Item ' + id);
+        sh.appendRow([new Date(), type, id, name, profession, character]);
+      }
+    } else {
+      return json_({ ok: false, error: 'Unknown action.' });
+    }
+
+    return json_({ ok: true, rows: readRows_() });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function readRows_() {
+  const values = sheet_().getDataRange().getValues();
+  const rows = [];
+  for (let i = 1; i < values.length; i++) {
+    const r = values[i];
+    if (!r[2] || !r[5]) continue;
+    rows.push({
+      type: String(r[1]) === 'spell' ? 'spell' : 'item',
+      id: Number(r[2]),
+      name: String(r[3]),
+      profession: String(r[4]),
+      character: String(r[5]),
+    });
+  }
+  return rows;
+}
+
+function sheet_() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let sh = ss.getSheetByName(SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_NAME);
+    sh.appendRow(HEADERS);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
+  }
+  return sh;
+}
+
+function cleanName_(s) {
+  s = String(s || '').trim();
+  if (!/^[\p{L}]{2,24}$/u.test(s)) return '';
+  return s.charAt(0).toLocaleUpperCase() + s.slice(1).toLocaleLowerCase();
+}
+
+function cleanText_(s, max) {
+  // Strip characters that could make a cell a formula
+  return String(s || '').replace(/^[=+\-@\s]+/, '').trim().slice(0, max);
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}

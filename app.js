@@ -1,50 +1,30 @@
 /* Precision Crafting
- * Reads data/crafts.json and renders professions, items and crafters.
- * "I can craft this" opens a prefilled GitHub issue form; a GitHub Action
- * then adds the name to data/crafts.json automatically.
+ * The item list comes from data/crafts.json (in the repo).
+ * Crafter names live in a Google Sheet, read and written through a small
+ * Apps Script web app (see apps-script/Code.gs). Anyone can add or remove names.
  */
 
-// Set this if the site is NOT hosted on <user>.github.io/<repo>.
-// Example: "precision-forever/crafting"
-const REPO_OVERRIDE = "";
+// Paste the Apps Script web app URL here (ends in /exec)
+const API_URL = "https://script.google.com/macros/s/AKfycbyLZN4sCE3nxh8IWjB3Ha_uRG1ivlt9lyPUXF9HHc9r0o0VMcBly5E09zAXGNSRBu3tBg/exec";
 
 const WOWHEAD = "https://www.wowhead.com/forever";
 const ICON_URL = (icon) => `https://wow.zamimg.com/images/wow/icons/medium/${icon}.jpg`;
+const NAME_KEY = "precision-crafting:name";
 
 const state = {
-  data: null,
+  catalog: null,       // from crafts.json
+  rows: [],            // from the Sheet: {type,id,name,profession,character}
+  rowsLoaded: false,
+  rowsError: false,
   prof: "all",
   query: "",
   onlyCrafted: false,
+  openForm: null,      // item key whose "add me" form is open
 };
 
 const $ = (sel) => document.querySelector(sel);
-
-/* ---------- GitHub repo detection ---------- */
-function detectRepo() {
-  if (REPO_OVERRIDE) return REPO_OVERRIDE;
-  const host = location.hostname;
-  if (host.endsWith(".github.io")) {
-    const owner = host.replace(".github.io", "");
-    const first = location.pathname.split("/").filter(Boolean)[0];
-    return `${owner}/${first || host}`;
-  }
-  return "YOUR-GITHUB-USER/wow-forever-crafters";
-}
-const REPO = detectRepo();
-
-function issueUrl({ action = "Add me", item = null, profession = "" } = {}) {
-  const p = new URLSearchParams({ template: "crafter.yml" });
-  p.set("title", item ? `${action}: ${item.name}` : "Add a new craftable item");
-  if (item) p.set("item", wowheadUrl(item));
-  if (item?.name) p.set("item_name", item.name);
-  if (profession) p.set("profession", profession);
-  return `https://github.com/${REPO}/issues/new?${p}`;
-}
-
-function wowheadUrl(item) {
-  return `${WOWHEAD}/${item.type === "spell" ? "spell" : "item"}=${item.id}`;
-}
+const keyOf = (type, id) => `${type === "spell" ? "spell" : "item"}:${id}`;
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 /* ---------- Helpers ---------- */
 function el(tag, attrs = {}, ...children) {
@@ -64,25 +44,137 @@ function el(tag, attrs = {}, ...children) {
 
 const norm = (s) => s.toLocaleLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
 
+function cleanName(s) {
+  s = (s || "").trim();
+  if (!/^\p{L}{2,24}$/u.test(s)) return null;
+  return s.charAt(0).toLocaleUpperCase() + s.slice(1).toLocaleLowerCase();
+}
+
+function savedName() {
+  try { return localStorage.getItem(NAME_KEY) || ""; } catch { return ""; }
+}
+function rememberName(n) {
+  try { localStorage.setItem(NAME_KEY, n); } catch { /* ignore */ }
+}
+
+function wowheadUrl(item) {
+  return `${WOWHEAD}/${item.type === "spell" ? "spell" : "item"}=${item.id}`;
+}
+
 function refreshTooltips() {
-  // Wowhead's script exposes one of these depending on version
   try {
     if (window.WH?.Tooltips?.refreshLinks) window.WH.Tooltips.refreshLinks();
     else if (window.$WowheadPower?.refreshLinks) window.$WowheadPower.refreshLinks();
-  } catch (e) { /* tooltips are a nice-to-have */ }
+  } catch { /* tooltips are a nice-to-have */ }
+}
+
+/* ---------- Toast ---------- */
+let toastTimer;
+function toast(msg, { undo, error } = {}) {
+  const t = $("#toast");
+  t.replaceChildren(el("span", {}, msg));
+  if (undo) t.append(el("button", { type: "button", onclick: () => { hideToast(); undo(); } }, "Undo"));
+  t.className = "toast show" + (error ? " error" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 5000);
+}
+function hideToast() { $("#toast").className = "toast"; }
+
+/* ---------- API ---------- */
+async function loadRows() {
+  if (!API_URL) { state.rowsLoaded = true; return; }
+  try {
+    const res = await fetch(API_URL, { cache: "no-store" });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error);
+    state.rows = data.rows;
+    state.rowsError = false;
+  } catch {
+    state.rowsError = true;
+  }
+  state.rowsLoaded = true;
+  render();
+}
+
+async function send(body) {
+  // text/plain avoids a CORS preflight, which Apps Script can't answer
+  const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.error || "Something went wrong.");
+  state.rows = data.rows;
+  return data;
+}
+
+async function addCrafter(item, profName, character, { quiet } = {}) {
+  const row = { type: item.type, id: item.id, name: item.name, profession: profName, character };
+  const before = state.rows;
+  state.rows = [...state.rows, row]; // show it right away
+  render();
+  try {
+    await send({ action: "add", ...row });
+    if (!quiet) toast(`Added ${character} to ${item.name}`, { undo: () => removeCrafter(item, profName, character, { quiet: true }) });
+  } catch (e) {
+    state.rows = before;
+    toast(e.message || "Couldn't save. Try again.", { error: true });
+  }
+  render();
+}
+
+async function removeCrafter(item, profName, character, { quiet } = {}) {
+  const before = state.rows;
+  state.rows = state.rows.filter((r) => !(keyOf(r.type, r.id) === keyOf(item.type, item.id) && sameName(r.character, character)));
+  render();
+  try {
+    await send({ action: "remove", type: item.type, id: item.id, character });
+    if (!quiet) toast(`Removed ${character} from ${item.name}`, { undo: () => addCrafter(item, profName, character, { quiet: true }) });
+  } catch (e) {
+    state.rows = before;
+    toast(e.message || "Couldn't save. Try again.", { error: true });
+  }
+  render();
+}
+
+/* ---------- Build the view: catalog + Sheet rows ---------- */
+function buildProfessions() {
+  const profs = state.catalog.professions.map((p) => ({
+    ...p,
+    items: p.items.map((it) => ({ type: it.type || "item", id: it.id, name: it.name, crafters: [] })),
+  }));
+  const byKey = new Map();
+  profs.forEach((p) => p.items.forEach((it) => byKey.set(keyOf(it.type, it.id), it)));
+
+  for (const r of state.rows) {
+    const k = keyOf(r.type, r.id);
+    let item = byKey.get(k);
+    if (!item) {
+      // An item someone added that isn't in crafts.json yet
+      const prof = profs.find((p) => sameName(p.name, r.profession));
+      if (!prof) continue;
+      item = { type: r.type, id: r.id, name: r.name, crafters: [] };
+      prof.items.push(item);
+      byKey.set(k, item);
+    }
+    if (!item.crafters.some((c) => sameName(c, r.character))) item.crafters.push(r.character);
+  }
+  return profs;
 }
 
 /* ---------- Rendering ---------- */
+let profsCache = [];
+
+function render() {
+  profsCache = buildProfessions();
+  renderProfs();
+  renderItems();
+}
+
 function renderProfs() {
   const nav = $("#profs");
   nav.replaceChildren();
-
-  const total = state.data.professions.reduce((n, p) => n + p.items.length, 0);
+  const total = profsCache.reduce((n, p) => n + p.items.length, 0);
   nav.append(profButton("all", "All professions", null, total));
+  for (const p of profsCache) nav.append(profButton(p.id, p.name, p.icon, p.items.length));
 
-  for (const p of state.data.professions) {
-    nav.append(profButton(p.id, p.name, p.icon, p.items.length));
-  }
   // On mobile the list scrolls sideways; keep the selected one visible without moving the page
   const active = nav.querySelector(".active");
   if (active && nav.scrollWidth > nav.clientWidth) {
@@ -95,7 +187,7 @@ function profButton(id, name, icon, count) {
     class: "prof-btn" + (state.prof === id ? " active" : ""),
     type: "button",
     "aria-pressed": state.prof === id ? "true" : "false",
-    onclick: () => { state.prof = id; update(); },
+    onclick: () => { state.prof = id; state.openForm = null; update(); },
   },
     icon ? el("img", { src: ICON_URL(icon), alt: "", loading: "lazy" }) : el("span", { class: "all-icon" }, "★"),
     el("span", { class: "name" }, name),
@@ -115,11 +207,9 @@ function renderItems() {
   wrap.replaceChildren();
   const q = norm(state.query.trim());
 
-  const profs = state.prof === "all"
-    ? state.data.professions
-    : state.data.professions.filter((p) => p.id === state.prof);
-
-  let shown = 0, withCrafters = 0, names = new Set();
+  const profs = state.prof === "all" ? profsCache : profsCache.filter((p) => p.id === state.prof);
+  let shown = 0, withCrafters = 0;
+  const names = new Set();
 
   for (const prof of profs) {
     const cards = [];
@@ -135,19 +225,20 @@ function renderItems() {
     }
     if (cards.length) {
       if (state.prof === "all") {
-        wrap.append(el("h3", { class: "group-title" },
-          el("img", { src: ICON_URL(prof.icon), alt: "" }), prof.name));
+        wrap.append(el("h3", { class: "group-title" }, el("img", { src: ICON_URL(prof.icon), alt: "" }), prof.name));
       }
       wrap.append(...cards);
     }
   }
 
-  const title = state.prof === "all"
+  $("#view-title").textContent = state.prof === "all"
     ? "All professions"
-    : state.data.professions.find((p) => p.id === state.prof)?.name;
-  $("#view-title").textContent = title;
-  $("#view-stats").textContent =
-    `${shown} item${shown === 1 ? "" : "s"} · ${withCrafters} with crafters · ${names.size} crafter${names.size === 1 ? "" : "s"}`;
+    : profsCache.find((p) => p.id === state.prof)?.name;
+
+  let stats = `${shown} item${shown === 1 ? "" : "s"} · ${withCrafters} with crafters · ${names.size} crafter${names.size === 1 ? "" : "s"}`;
+  if (!state.rowsLoaded) stats += " · loading names…";
+  if (state.rowsError) stats += " · couldn't load names, try refreshing";
+  $("#view-stats").textContent = stats;
 
   $("#empty").hidden = shown > 0;
 
@@ -163,64 +254,127 @@ function renderItems() {
     af.hidden = true;
   }
 
-  const profName = state.prof === "all" ? "" :
-    state.data.professions.find((p) => p.id === state.prof)?.name || "";
-  $("#add-new-item").href = issueUrl({ profession: profName });
-
   refreshTooltips();
+
+  const input = wrap.querySelector(".add-form input");
+  if (input) input.focus();
 }
 
 function card(item, prof, crafterHits) {
+  const k = keyOf(item.type, item.id);
+  const editable = !!API_URL;
+
   const crafters = item.crafters.length
     ? el("div", { class: "crafters" },
         [...item.crafters].sort((a, b) => a.localeCompare(b)).map((name) =>
-          el("button", {
-            class: "chip" + (crafterHits.has(name) ? " hit" : ""),
-            type: "button",
-            title: `Show everything ${name} can craft`,
-            onclick: () => { $("#search").value = name; state.query = name; state.prof = "all"; update(); },
-          }, name)))
+          el("span", { class: "chip" + (crafterHits.has(name) ? " hit" : "") },
+            el("button", {
+              class: "chip-name",
+              type: "button",
+              title: `Show everything ${name} can craft`,
+              onclick: () => { $("#search").value = name; state.query = name; state.prof = "all"; update(); },
+            }, name),
+            editable ? el("button", {
+              class: "chip-x",
+              type: "button",
+              title: `Remove ${name}`,
+              "aria-label": `Remove ${name} from ${item.name}`,
+              onclick: () => removeCrafter(item, prof.name, name),
+            }, "×") : null,
+          )))
     : el("p", { class: "none" }, "No crafters yet. Be the first!");
+
+  let foot;
+  if (!editable) {
+    foot = null;
+  } else if (state.openForm === k) {
+    const input = el("input", {
+      type: "text",
+      placeholder: "Character name",
+      maxlength: "24",
+      autocomplete: "off",
+      "aria-label": "Character name",
+      value: savedName(),
+    });
+    const submit = (e) => {
+      e.preventDefault();
+      const n = cleanName(input.value);
+      if (!n) { toast("Character names are letters only, 2 to 24 long.", { error: true }); return; }
+      rememberName(n);
+      state.openForm = null;
+      if (item.crafters.some((c) => sameName(c, n))) { toast(`${n} is already on ${item.name}`); render(); return; }
+      addCrafter(item, prof.name, n);
+    };
+    foot = el("form", { class: "card-foot add-form", onsubmit: submit },
+      input,
+      el("button", { class: "btn btn-gold", type: "submit" }, "Add"),
+      el("button", { class: "btn btn-ghost", type: "button", onclick: () => { state.openForm = null; render(); } }, "Cancel"),
+    );
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") { state.openForm = null; render(); } });
+  } else {
+    foot = el("div", { class: "card-foot" },
+      el("button", {
+        class: "btn btn-gold",
+        type: "button",
+        onclick: () => { state.openForm = k; render(); },
+      }, "+ I can craft this"),
+    );
+  }
 
   return el("article", { class: "card" },
     el("div", { class: "card-head" },
-      el("a", {
-        class: "item-link",
-        href: wowheadUrl(item),
-        target: "_blank",
-        rel: "noopener",
-      }, item.name),
+      el("a", { class: "item-link", href: wowheadUrl(item), target: "_blank", rel: "noopener" }, item.name),
       item.type === "spell" ? el("span", { class: "tag" }, "Enchant") : null,
     ),
     crafters,
-    el("div", { class: "card-foot" },
-      el("a", {
-        class: "btn btn-gold",
-        href: issueUrl({ action: "Add me", item, profession: prof.name }),
-        target: "_blank",
-        rel: "noopener",
-      }, "+ I can craft this"),
-      item.crafters.length
-        ? el("a", {
-            class: "remove-link",
-            href: issueUrl({ action: "Remove me", item, profession: prof.name }),
-            target: "_blank",
-            rel: "noopener",
-          }, "Remove my name")
-        : null,
-    ),
+    foot,
   );
 }
 
 function update() {
-  renderProfs();
-  renderItems();
+  render();
   const params = new URLSearchParams();
   if (state.prof !== "all") params.set("p", state.prof);
   if (state.query.trim()) params.set("q", state.query.trim());
   if (state.onlyCrafted) params.set("crafted", "1");
   const qs = params.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
+}
+
+/* ---------- Add a new item dialog ---------- */
+function setupAddItem() {
+  const dlg = $("#add-item");
+  const btn = $("#add-new-item");
+  if (!API_URL) { btn.hidden = true; return; }
+
+  const sel = dlg.querySelector("[name=profession]");
+  sel.replaceChildren(...state.catalog.professions.map((p) => el("option", { value: p.name }, p.name)));
+
+  btn.addEventListener("click", () => {
+    dlg.querySelector("[name=character]").value = savedName();
+    const current = state.catalog.professions.find((p) => p.id === state.prof);
+    if (current) sel.value = current.name;
+    dlg.showModal();
+  });
+  dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+
+  dlg.querySelector("form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const link = String(f.get("link") || "").trim();
+    const m = link.match(/(item|spell)[=/](\d+)/i) || link.match(/^()(\d+)$/);
+    if (!m) { toast("Paste a Wowhead link like wowhead.com/forever/item=13510", { error: true }); return; }
+    const type = (m[1] || "item").toLowerCase();
+    const id = Number(m[2]);
+    const name = String(f.get("name") || "").trim();
+    const n = cleanName(String(f.get("character") || ""));
+    if (!name) { toast("Add the item's name.", { error: true }); return; }
+    if (!n) { toast("Character names are letters only, 2 to 24 long.", { error: true }); return; }
+    rememberName(n);
+    dlg.close();
+    e.target.reset();
+    addCrafter({ type, id, name }, String(f.get("profession")), n);
+  });
 }
 
 /* ---------- Init ---------- */
@@ -235,27 +389,32 @@ async function init() {
   try {
     const res = await fetch("data/crafts.json", { cache: "no-cache" });
     if (!res.ok) throw new Error(res.status);
-    state.data = await res.json();
-  } catch (e) {
+    state.catalog = await res.json();
+  } catch {
     $("#items").replaceChildren(el("p", { class: "load-error" },
       "Couldn't load data/crafts.json. If you opened index.html straight from disk, run a local server instead (see README)."));
     return;
   }
 
-  if (state.prof !== "all" && !state.data.professions.some((p) => p.id === state.prof)) state.prof = "all";
+  if (state.prof !== "all" && !state.catalog.professions.some((p) => p.id === state.prof)) state.prof = "all";
 
   let t;
   $("#search").addEventListener("input", (e) => {
     clearTimeout(t);
-    t = setTimeout(() => { state.query = e.target.value; update(); }, 120);
+    t = setTimeout(() => { state.query = e.target.value; state.openForm = null; update(); }, 120);
   });
   $("#only-crafted").addEventListener("change", (e) => { state.onlyCrafted = e.target.checked; update(); });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "/" && document.activeElement !== $("#search")) { e.preventDefault(); $("#search").focus(); }
+    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+    if (e.key === "/" && !typing) { e.preventDefault(); $("#search").focus(); }
     if (e.key === "Escape" && document.activeElement === $("#search")) { $("#search").value = ""; state.query = ""; update(); }
   });
+  // Pick up other people's changes when coming back to the tab
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && state.openForm === null) loadRows(); });
 
+  setupAddItem();
   update();
+  loadRows();
 }
 
 init();

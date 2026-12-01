@@ -45,7 +45,7 @@
             <span class="track"><span class="thumb"></span></span>
             Only items with crafters
           </label>
-          <a class="btn btn-ghost" id="add-new-item" target="_blank" rel="noopener">+ Add an item</a>
+          <button class="btn btn-ghost" id="add-new-item" type="button">+ Add an item</button>
         </div>
       </div>
 
@@ -57,8 +57,33 @@
 
   <footer class="foot">
     Tooltips and item data from <a href="https://www.wowhead.com/forever" target="_blank" rel="noopener">Wowhead</a>.
-    Want your name on an item? Click <b>I can craft this</b>, then submit the form on GitHub.
+    Can you craft something? Click <b>I can craft this</b> and type your character name.
   </footer>
+
+  <dialog id="add-item" class="dialog">
+    <form method="dialog">
+      <h3>Add an item</h3>
+      <p class="muted">For anything not listed yet. Find it on <a href="https://www.wowhead.com/forever" target="_blank" rel="noopener">Wowhead</a> and copy the link.</p>
+      <label>Wowhead link
+        <input name="link" type="text" required placeholder="https://www.wowhead.com/forever/item=13510" autocomplete="off">
+      </label>
+      <label>Item name
+        <input name="name" type="text" required maxlength="80" placeholder="Flask of the Titans" autocomplete="off">
+      </label>
+      <label>Profession
+        <select name="profession"></select>
+      </label>
+      <label>Your character name
+        <input name="character" type="text" required maxlength="24" placeholder="Soggy" autocomplete="off">
+      </label>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" type="button" data-close>Cancel</button>
+        <button class="btn btn-gold" type="submit">Add item</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>
 </body>
