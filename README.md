@@ -16,11 +16,11 @@ You need a free GitHub account to submit the form.
 
 ## Setup (one time, for the repo owner)
 
-1. Create a new public repo on GitHub, for example `wow-forever-crafters`, and upload all these files (keep the `.github` folder).
+1. Create a new public repo on GitHub, for example `precision-crafting`, and upload all these files (keep the `.github` folder).
 2. **Settings → Pages**: Source = *Deploy from a branch*, Branch = `main`, folder `/ (root)`. Save.
 3. **Settings → Actions → General → Workflow permissions**: pick *Read and write permissions*. Save.
 4. **Issues → Labels**: create a label named `crafter-request` (the form adds it, and the bot only runs on issues with it).
-5. Open `https://<your-user>.github.io/wow-forever-crafters/`.
+5. Open `https://<your-user>.github.io/precision-crafting/`.
 
 The site figures out the repo from the `github.io` address. If you use a custom domain, set `REPO_OVERRIDE` at the top of `app.js` to `your-user/your-repo`.
 
