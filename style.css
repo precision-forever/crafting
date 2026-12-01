@@ -906,3 +906,13 @@ body { padding-bottom: 44px; }
 
 .field-note { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .muted-inline { margin-left: 6px; font-weight: 400; font-size: 11px; color: var(--muted); }
+
+/* Column header: one size, weight and color for every column */
+.row.row-head > div {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  line-height: 1.35;
+  text-transform: uppercase;
+  color: var(--muted);
+}

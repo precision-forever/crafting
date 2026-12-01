@@ -437,7 +437,7 @@ function listHeader() {
   return el("div", { class: "row row-head", "aria-hidden": "true" },
     el("div", { class: "c-name" }, "Item"),
     el("div", { class: "c-skill" }, "Skill"),
-    el("div", { class: "c-meta" }, "Source · Reputation"),
+    el("div", { class: "c-meta" }, "Source"),
     el("div", { class: "c-crafters" }, "Crafters"),
   );
 }
