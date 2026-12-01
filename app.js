@@ -5,7 +5,7 @@
  */
 
 // Set this if the site is NOT hosted on <user>.github.io/<repo>.
-// Example: "soggy/wow-forever-crafters"
+// Example: "precision-forever/crafting"
 const REPO_OVERRIDE = "";
 
 const WOWHEAD = "https://www.wowhead.com/forever";
