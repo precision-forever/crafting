@@ -1,14 +1,9 @@
 name: Refresh recipes from Wowhead
 
+# Wowhead blocks GitHub's servers (HTTP 403), so this no longer runs on a schedule.
+# Kept for manual runs in case that changes.
 on:
-  schedule:
-    - cron: "17 11 * * *"   # every day, about 3:17 AM Pacific
-  workflow_dispatch:         # "Run workflow" button on the Actions tab
-  push:
-    branches: [main]
-    paths:
-      - scripts/refresh-recipes.mjs
-      - .github/workflows/refresh-recipes.yml
+  workflow_dispatch:
 
 permissions:
   contents: write
