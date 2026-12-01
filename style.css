@@ -619,13 +619,22 @@ h1 {
 }
 
 .foot {
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 24px 28px 40px;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: 9px 20px;
+  text-align: center;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
+  background: rgba(11, 13, 18, .9);
+  backdrop-filter: blur(10px);
   border-top: 1px solid var(--line);
 }
+
+body { padding-bottom: 44px; }
+.toast { bottom: 56px; }
 
 /* ---------- Mobile ---------- */
 @media (max-width: 820px) {
