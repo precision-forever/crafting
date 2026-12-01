@@ -164,7 +164,8 @@ function buildProfessions() {
     ...p,
     items: p.items.map((it) => ({
       type: it.type || "item", id: it.id, name: it.name,
-      skill: it.skill || 0, source: it.source || "", rep: it.rep || "", group: it.group || "Other", crafters: [],
+      skill: it.skill || 0, source: it.source || "", rep: it.rep || "", group: it.group || "Other",
+      quality: it.quality ?? 1, crafters: [],
     })),
   }));
   const byKey = new Map();
@@ -419,7 +420,7 @@ function card(item, prof, crafterHits) {
 
   return el("article", { class: "card" },
     el("div", { class: "card-head" },
-      el("a", { class: "item-link", href: wowheadUrl(item), target: "_blank", rel: "noopener" }, item.name),
+      el("a", { class: `item-link q${item.quality ?? 1}`, href: wowheadUrl(item), target: "_blank", rel: "noopener" }, item.name),
       item.type === "spell" ? el("span", { class: "tag" }, "Enchant") : null,
     ),
     el("div", { class: "meta" },

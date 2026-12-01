@@ -368,6 +368,14 @@ h1 {
 
 .item-link:hover { text-decoration: underline; }
 
+/* WoW item quality colors (we set these ourselves; Wowhead's link coloring is off) */
+.item-link.q0, .item-link.q0:visited { color: #9d9d9d !important; }
+.item-link.q1, .item-link.q1:visited { color: #ffffff !important; }
+.item-link.q2, .item-link.q2:visited { color: #1eff00 !important; }
+.item-link.q3, .item-link.q3:visited { color: #0070dd !important; }
+.item-link.q4, .item-link.q4:visited { color: #a335ee !important; }
+.item-link.q5, .item-link.q5:visited { color: #ff8000 !important; }
+
 /* Wowhead's iconized link icon */
 .item-link .iconsmall, .item-link ins { vertical-align: middle; margin-right: 6px; }
 
