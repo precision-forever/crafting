@@ -107,16 +107,59 @@ const plain = (html) => (html || "").replace(/<br\s*\/?>/g, "\n").replace(/<[^>]
 
 /* ---------- source text ---------- */
 const SRC = { 2: "Drop", 4: "Quest", 5: "Vendor", 6: "Trainer", 7: "Discovery", 16: "Fishing", 21: "Pickpocket", 10: "Starter" };
-function sourceText(codes, more) {
+// Wowhead lists a recipe's sources in `source` and the NPC/zone behind each one at the
+// same position in `sourcemore`, so names are matched to their own source type
+// (a boss that drops it isn't also listed as a vendor).
+function sourcePairs(r) {
+  if (r.pairs) return r.pairs;
+  const src = r.source || [], more = r.sourcemore || [];
+  const paired = src.length === more.length;
+  return src.map((c, i) => ({ c, m: paired ? more[i] : null }));
+}
+
+// When Wowhead gives fewer NPC names than sources, read the recipe's own page:
+// its "Sold by" and "Dropped by" tabs say which NPC is which.
+function pageList(html, id) {
+  const at = html.indexOf(`id: '${id}'`);
+  if (at < 0) return [];
+  const j = html.indexOf("[", html.indexOf("data:", at));
+  let depth = 0, e = j;
+  for (; e < html.length; e++) {
+    if (html[e] === "[") depth++;
+    else if (html[e] === "]" && --depth === 0) break;
+  }
+  try { return JSON.parse(html.slice(j, e + 1)); } catch { return []; }
+}
+
+async function pagePairs(r) {
+  let html = "";
+  try { html = await get(`${BASE}/item=${r.id}`); } catch { return null; }
+  const pairs = [];
+  for (const c of r.source || []) {
+    if (c === 5) {
+      const sold = pageList(html, "sold-by");
+      if (sold.length) sold.forEach((n) => pairs.push({ c, m: { n: n.name, t: 1 } }));
+      else pairs.push({ c, m: null });
+    } else if (c === 2) {
+      const drop = pageList(html, "dropped-by");
+      pairs.push({ c, m: drop.length === 1 ? { n: drop[0].name, t: 1 } : null }); // many droppers = world drop
+    } else {
+      pairs.push({ c, m: null });
+    }
+  }
+  return pairs;
+}
+
+function sourceText(codes, pairs) {
   const parts = [];
-  const names = (more || []).filter((m) => m && m.n);
   const list = (arr, max = 2) => `${arr.slice(0, max).join(", ")}${arr.length > max ? ` +${arr.length - max} more` : ""}`;
+  const namesFor = (c, types) => [...new Set(pairs.filter((p) => p.c === c && p.m?.n && types.includes(p.m.t)).map((p) => p.m.n))];
   for (const c of codes) {
     if (!SRC[c]) continue;
     if (c === 6) { parts.push("Trainer"); continue; }
-    if (c === 2) { const nm = names.filter((m) => [1, 2, 3].includes(m.t)).map((m) => m.n); parts.push(nm.length ? `Drop: ${list(nm)}` : "World drop"); continue; }
-    if (c === 5) { const nm = names.filter((m) => m.t === 1).map((m) => m.n); parts.push(nm.length ? `Vendor: ${list(nm)}` : "Vendor"); continue; }
-    if (c === 4) { const nm = names.filter((m) => m.t === 5).map((m) => m.n); parts.push(nm.length ? `Quest: ${list(nm, 1)}` : "Quest"); continue; }
+    if (c === 2) { const nm = namesFor(2, [1, 2, 3]); parts.push(nm.length ? `Drop: ${list(nm)}` : "World drop"); continue; }
+    if (c === 5) { const nm = namesFor(5, [1]); parts.push(nm.length ? `Vendor: ${list(nm)}` : "Vendor"); continue; }
+    if (c === 4) { const nm = namesFor(4, [5]); parts.push(nm.length ? `Quest: ${list(nm, 1)}` : "Quest"); continue; }
     parts.push(SRC[c]);
   }
   return [...new Set(parts)].join(" · ");
@@ -204,6 +247,11 @@ async function buildProfession(p) {
   const crafted = await listview(`/items?filter=86;${p.filter};0`, "listviewitems");
   const info = new Map(crafted.map((x) => [x.id, [x.classs, x.subclass, x.slot || 0, x.quality]]));
 
+  // Recipes whose NPC names can't be matched to their sources from the list alone
+  const unclear = recipes.filter((r) => (r.source || []).length !== (r.sourcemore || []).length && (r.source || []).some((c) => c === 2 || c === 5));
+  const fixed = await pool(unclear, 4, pagePairs);
+  unclear.forEach((r, i) => { if (fixed[i]) r.pairs = fixed[i]; });
+
   // Which recipe does each pattern teach, and does it need reputation?
   const tips = await pool(recipes, 8, (r) => tooltip(r.id));
   const bySpell = new Map();
@@ -230,7 +278,7 @@ async function buildProfession(p) {
     const key = it.type + it.id + it.name;
     if (seen.has(key)) continue;
     seen.add(key);
-    const src = sourceText([...codes].sort((a, b) => (a === 6 ? -1 : b === 6 ? 1 : a - b)), linked.flatMap((l) => l.r.sourcemore || []));
+    const src = sourceText([...codes].sort((a, b) => (a === 6 ? -1 : b === 6 ? 1 : a - b)), linked.flatMap((l) => sourcePairs(l.r)));
     if (src) it.source = src;
     const rep = linked.map((l) => l.rep).find(Boolean);
     if (rep) it.rep = rep;
