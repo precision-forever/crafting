@@ -1,4 +1,4 @@
-/* Forever Crafters
+/* Precision Crafting
  * Reads data/crafts.json and renders professions, items and crafters.
  * "I can craft this" opens a prefilled GitHub issue form; a GitHub Action
  * then adds the name to data/crafts.json automatically.

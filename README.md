@@ -1,4 +1,4 @@
-# Forever Crafters
+# Precision Crafting
 
 A small site that lists WoW Forever professions, the items each one makes, and which players can craft them. Hover any item for the in-game style Wowhead tooltip. Click it to open the item on Wowhead.
 
