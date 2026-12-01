@@ -8,28 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 
   <!-- Wowhead tooltips: in-game style item/spell tooltips on hover -->
   <script>const whTooltips = { colorLinks: true, iconizeLinks: true, renameLinks: true, iconSize: "small" };</script>
   <script src="https://wow.zamimg.com/js/tooltips.js" defer></script>
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">⚒</span>
-      <div>
-        <h1>Precision Crafting</h1>
-        <p class="sub">Who can craft what in WoW Forever</p>
-      </div>
-    </div>
-    <div class="search">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 3.9 10.6l4.7 4.7 1.4-1.4-4.7-4.7A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
-      <input id="search" type="search" placeholder="Search items or crafters…" autocomplete="off">
-      <kbd>/</kbd>
-    </div>
-  </header>
-
   <div class="layout">
     <nav class="profs" id="profs" aria-label="Professions"></nav>
 
@@ -40,6 +25,11 @@
           <p class="muted" id="view-stats"></p>
         </div>
         <div class="toolbar-actions">
+          <div class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 3.9 10.6l4.7 4.7 1.4-1.4-4.7-4.7A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
+            <input id="search" type="search" placeholder="Search items or crafters…" autocomplete="off">
+            <kbd>/</kbd>
+          </div>
           <label class="toggle">
             <input type="checkbox" id="only-crafted">
             <span class="track"><span class="thumb"></span></span>
@@ -85,6 +75,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
