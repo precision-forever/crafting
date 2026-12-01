@@ -20,7 +20,7 @@ const state = {
   query: "",
   openForm: null,      // item key whose "add me" form is open
   limit: 100,          // rows shown so far; more load on scroll
-  sort: "skill",       // skill | skill-desc | name | rarity | crafters
+  sort: "skill-desc",  // skill-desc | skill | name | rarity | crafters
   group: null,         // subgroup inside the selected profession
   open: true,          // whether the selected profession's submenu is open
 };
@@ -300,7 +300,7 @@ function renderItems() {
   const names = new Set();
 
   for (const prof of profs) {
-    const items = [...prof.items].sort(SORTS[state.sort] || SORTS.skill);
+    const items = [...prof.items].sort(SORTS[state.sort] || SORTS["skill-desc"]);
     let titled = false;
     for (const item of items) {
       if (state.group && state.prof !== "all" && item.group !== state.group) continue;
@@ -458,7 +458,7 @@ function update() {
   const params = new URLSearchParams();
   if (state.prof !== "all") params.set("p", state.prof);
   if (state.group && state.prof !== "all") params.set("g", state.group);
-  if (state.sort !== "skill") params.set("s", state.sort);
+  if (state.sort !== "skill-desc") params.set("s", state.sort);
   if (state.query.trim()) params.set("q", state.query.trim());
   const qs = params.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
@@ -507,7 +507,7 @@ async function init() {
   const params = new URLSearchParams(location.search);
   state.prof = params.get("p") || "all";
   state.group = params.get("g") || null;
-  state.sort = SORTS[params.get("s")] ? params.get("s") : "skill";
+  state.sort = SORTS[params.get("s")] ? params.get("s") : "skill-desc";
   $("#sort").value = state.sort;
   $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; update(); });
   state.query = params.get("q") || "";
