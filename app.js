@@ -518,7 +518,6 @@ function card(item, prof, crafterHits) {
     el("div", { class: "c-name" },
       starButton(item),
       el("a", { class: `item-link q${item.quality ?? 1}`, href: wowheadUrl(item), target: "_blank", rel: "noopener" }, item.name),
-      item.type === "spell" ? el("span", { class: "tag" }, "Enchant") : null,
     ),
     el("div", { class: "c-skill", title: "Skill needed" }, item.skill || ""),
     el("div", { class: "c-meta" },
