@@ -439,7 +439,6 @@ function listHeader() {
     el("div", { class: "c-skill" }, "Skill"),
     el("div", { class: "c-meta" }, "Source · Reputation"),
     el("div", { class: "c-crafters" }, "Crafters"),
-    el("div", { class: "c-act" }),
   );
 }
 
@@ -448,10 +447,46 @@ function card(item, prof, crafterHits) {
   const editable = !!API_URL;
 
   const addingNames = (item.adding || []).filter((n) => !item.crafters.some((c) => sameName(c, n)));
+
+  // "Add" control that sits after the crafter names
+  let addControl = null;
+  if (editable && state.openForm === k) {
+    const input = el("input", {
+      type: "text",
+      placeholder: "Character",
+      maxlength: "24",
+      autocomplete: "off",
+      "aria-label": "Character name",
+      value: savedName(),
+    });
+    const submit = (e) => {
+      e.preventDefault();
+      const n = cleanName(input.value);
+      if (!n) { toast("Character names are letters only, 2 to 24 long.", { error: true }); return; }
+      rememberName(n);
+      state.openForm = null;
+      if (item.crafters.some((c) => sameName(c, n))) { toast(`${n} is already on ${item.name}`); render(); return; }
+      addCrafter(item, prof.name, n);
+    };
+    addControl = el("form", { class: "add-form", onsubmit: submit },
+      input,
+      el("button", { class: "btn btn-gold", type: "submit" }, "Add"),
+      el("button", { class: "btn btn-ghost btn-icon", type: "button", title: "Cancel", "aria-label": "Cancel", onclick: () => { state.openForm = null; render(); } }, "×"),
+    );
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") { state.openForm = null; render(); } });
+  } else if (editable) {
+    addControl = el("button", {
+      class: "add-chip",
+      type: "button",
+      title: `I can craft ${item.name}`,
+      "aria-label": `Add yourself as a crafter of ${item.name}`,
+      onclick: () => { state.openForm = k; render(); },
+    }, "Add");
+  }
+
   const crafters = !state.rowsLoaded
     ? el("span", { class: "crafters-loading", title: "Loading crafters" }, el("span", { class: "chip-spin" }))
-    : item.crafters.length || addingNames.length
-    ? el("div", { class: "crafters" },
+    : el("div", { class: "crafters" },
         [...item.crafters].sort((a, b) => a.localeCompare(b)).map((name) =>
           el("span", { class: "chip" + (crafterHits.has(name) ? " hit" : "") + (removing.has(pendingKey(item, name)) ? " removing" : "") },
             el("button", {
@@ -474,41 +509,10 @@ function card(item, prof, crafterHits) {
           el("span", { class: "chip removing" },
             el("span", { class: "chip-name" }, name),
             el("span", { class: "chip-spin", role: "status", "aria-label": `Saving ${name}` }),
-          )))
-    : el("span", { class: "none" }, "None yet");
-
-  let action = null;
-  if (editable && state.openForm === k) {
-    const input = el("input", {
-      type: "text",
-      placeholder: "Character",
-      maxlength: "24",
-      autocomplete: "off",
-      "aria-label": "Character name",
-      value: savedName(),
-    });
-    const submit = (e) => {
-      e.preventDefault();
-      const n = cleanName(input.value);
-      if (!n) { toast("Character names are letters only, 2 to 24 long.", { error: true }); return; }
-      rememberName(n);
-      state.openForm = null;
-      if (item.crafters.some((c) => sameName(c, n))) { toast(`${n} is already on ${item.name}`); render(); return; }
-      addCrafter(item, prof.name, n);
-    };
-    action = el("form", { class: "add-form", onsubmit: submit },
-      input,
-      el("button", { class: "btn btn-gold", type: "submit" }, "Add"),
-      el("button", { class: "btn btn-ghost btn-icon", type: "button", title: "Cancel", "aria-label": "Cancel", onclick: () => { state.openForm = null; render(); } }, "×"),
-    );
-    input.addEventListener("keydown", (e) => { if (e.key === "Escape") { state.openForm = null; render(); } });
-  } else if (editable) {
-    action = el("button", {
-      class: "btn btn-gold",
-      type: "button",
-      onclick: () => { state.openForm = k; render(); },
-    }, "+ I can craft");
-  }
+          )),
+        addControl,
+        !editable && !item.crafters.length ? el("span", { class: "none" }, "None yet") : null,
+      );
 
   return el("article", { class: "row" + (state.openForm === k ? " editing" : "") },
     el("div", { class: "c-name" },
@@ -522,7 +526,6 @@ function card(item, prof, crafterHits) {
       item.rep ? el("span", { class: "rep" }, item.rep) : null,
     ),
     el("div", { class: "c-crafters" }, crafters),
-    el("div", { class: "c-act" }, action),
   );
 }
 

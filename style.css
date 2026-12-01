@@ -832,3 +832,29 @@ body { padding-bottom: 44px; }
 @media (max-width: 820px) { .row.row-head { top: 0; } }
 .row.row-head { top: var(--topbar-h, 94px); }
 .profs { top: calc(var(--topbar-h, 94px) + 18px); }
+
+/* ---------- Add chip next to crafters (replaces the button column) ---------- */
+.row, .row.editing { grid-template-columns: minmax(190px, 1.25fr) 44px minmax(170px, 1.4fr) minmax(200px, 1.5fr) !important; }
+
+.add-chip {
+  padding: 2px 10px;
+  border: 1px dashed #4a5163;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: 500 12px Inter, sans-serif;
+  cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+.add-chip:hover, .add-chip:focus-visible { border-color: var(--gold-dim); color: var(--gold); outline: none; }
+
+.c-crafters .crafters { align-items: center; }
+.row .add-form { position: static; transform: none; box-shadow: none; padding: 0; background: none; }
+.add-form .btn { padding: 4px 10px; font-size: 12px; }
+
+@media (max-width: 820px) {
+  .row, .row.editing {
+    grid-template-columns: 1fr auto !important;
+    grid-template-areas: "name skill" "meta meta" "crafters crafters";
+  }
+}
