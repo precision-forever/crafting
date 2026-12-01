@@ -176,6 +176,44 @@ h1 {
 
 .prof-btn .name { flex: 1; }
 
+.caret {
+  margin-left: -4px;
+  font-size: 11px;
+  color: var(--muted);
+  transition: transform .15s;
+}
+
+.prof-btn.open .caret { transform: rotate(90deg); color: var(--gold); }
+
+.subnav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 2px 0 8px 26px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
+.sub-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font: 13px Inter, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sub-btn .name { flex: 1; }
+.sub-btn .count { font-size: 11px; padding: 0 6px; }
+.sub-btn:hover { background: var(--panel); color: var(--text); }
+.sub-btn.active { background: var(--panel-2); color: var(--gold); }
+
 .count {
   font-size: 12px;
   color: var(--muted);
@@ -595,6 +633,8 @@ h1 {
     scrollbar-width: none;
   }
   .prof-btn { width: auto; white-space: nowrap; }
+  .subnav { flex-direction: row; margin: 0; padding: 0 0 0 8px; border-left: 1px solid var(--line); }
+  .sub-btn { width: auto; white-space: nowrap; }
   .prof-btn.active { box-shadow: inset 0 -3px 0 var(--gold); }
   .items { grid-template-columns: 1fr; }
 }

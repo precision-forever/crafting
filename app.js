@@ -20,7 +20,19 @@ const state = {
   query: "",
   openForm: null,      // item key whose "add me" form is open
   limit: 60,           // cards shown so far; more load on scroll
+  group: null,         // subgroup inside the selected profession
+  open: true,          // whether the selected profession's submenu is open
 };
+
+// Order subgroups appear in the submenu; anything not listed goes before Campsite/Other
+const GROUP_ORDER = ["Weapons", "2H Weapons", "Guns", "Shields", "Head", "Goggles & Helmets", "Neck", "Shoulders",
+  "Cloaks", "Chest", "Shirts", "Wrists", "Bracers", "Hands", "Gloves", "Waist", "Legs", "Feet", "Boots", "Necklaces",
+  "Relics & Off-hands", "Wands & Staves", "Trinkets", "Wearables", "Potions", "Elixirs", "Flasks", "Transmutes",
+  "Oils & Dyes", "Apprentice (1-74)", "Journeyman (75-149)", "Expert (150-224)", "Artisan (225+)", "Feasts & Specials",
+  "Bags", "Quivers & Pouches", "Armor Kits & Enhancements", "Stones & Enhancements", "Stones & Oils", "Explosives",
+  "Gadgets", "Fireworks", "Pets", "Scopes", "Ammo", "Parts", "Rods", "Tools", "Cloth", "Leather", "Materials",
+  "Campsite", "Other"];
+const groupRank = (g) => { const i = GROUP_ORDER.indexOf(g); return i < 0 ? GROUP_ORDER.length - 2 : i; };
 
 const PAGE = 60;
 
@@ -152,7 +164,7 @@ function buildProfessions() {
     ...p,
     items: p.items.map((it) => ({
       type: it.type || "item", id: it.id, name: it.name,
-      skill: it.skill || 0, source: it.source || "", rep: it.rep || "", crafters: [],
+      skill: it.skill || 0, source: it.source || "", rep: it.rep || "", group: it.group || "Other", crafters: [],
     })),
   }));
   const byKey = new Map();
@@ -166,7 +178,7 @@ function buildProfessions() {
       // An item someone added that isn't in crafts.json yet
       const prof = profs.find((p) => sameName(p.name, r.profession));
       if (!prof) continue;
-      item = { type: r.type, id: r.id, name: r.name, skill: 0, source: "", rep: "", crafters: [], adding: [] };
+      item = { type: r.type, id: r.id, name: r.name, skill: 0, source: "", rep: "", group: "Other", crafters: [], adding: [] };
       prof.items.push(item);
       byKey.set(k, item);
     }
@@ -210,25 +222,50 @@ function renderProfs() {
   nav.replaceChildren();
   const total = profsCache.reduce((n, p) => n + p.items.length, 0);
   nav.append(profButton("all", "All professions", null, total));
-  for (const p of profsCache) nav.append(profButton(p.id, p.name, p.icon, p.items.length));
+  for (const p of profsCache) {
+    nav.append(profButton(p.id, p.name, p.icon, p.items.length));
+    if (state.prof === p.id && state.open) nav.append(subnav(p));
+  }
 
   // On mobile the list scrolls sideways; keep the selected one visible without moving the page
-  const active = nav.querySelector(".active");
+  const active = nav.querySelector(".sub-btn.active") || nav.querySelector(".prof-btn.active");
   if (active && nav.scrollWidth > nav.clientWidth) {
     nav.scrollLeft = active.offsetLeft - nav.offsetLeft - 16;
   }
 }
 
+function subnav(prof) {
+  const counts = new Map();
+  for (const it of prof.items) counts.set(it.group, (counts.get(it.group) || 0) + 1);
+  const groups = [...counts.keys()].sort((a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b));
+  const btn = (g, label, n) => el("button", {
+    class: "sub-btn" + (state.group === g ? " active" : ""),
+    type: "button",
+    "aria-pressed": state.group === g ? "true" : "false",
+    onclick: () => { state.group = g; state.openForm = null; update(); },
+  }, el("span", { class: "name" }, label), el("span", { class: "count" }, n));
+  return el("div", { class: "subnav", role: "group", "aria-label": `${prof.name} groups` },
+    btn(null, `All ${prof.name}`, prof.items.length),
+    groups.map((g) => btn(g, g, counts.get(g))),
+  );
+}
+
 function profButton(id, name, icon, count) {
+  const isProf = id !== "all";
   return el("button", {
-    class: "prof-btn" + (state.prof === id ? " active" : ""),
+    class: "prof-btn" + (state.prof === id ? " active" : "") + (isProf && state.prof === id && state.open ? " open" : ""),
     type: "button",
     "aria-pressed": state.prof === id ? "true" : "false",
-    onclick: () => { state.prof = id; state.openForm = null; update(); },
+    "aria-expanded": isProf ? String(state.prof === id && state.open) : null,
+    onclick: () => {
+      if (state.prof === id) { state.open = !state.open; renderProfs(); return; }
+      state.prof = id; state.group = null; state.open = true; state.openForm = null; update();
+    },
   },
     icon ? el("img", { src: ICON_URL(icon), alt: "", loading: "lazy" }) : el("span", { class: "all-icon" }, "★"),
     el("span", { class: "name" }, name),
     el("span", { class: "count" }, count),
+    isProf ? el("span", { class: "caret", "aria-hidden": "true" }, "▸") : null,
   );
 }
 
@@ -253,6 +290,7 @@ function renderItems() {
     const items = [...prof.items].sort((a, b) => a.skill - b.skill || a.name.localeCompare(b.name));
     let titled = false;
     for (const item of items) {
+      if (state.group && state.prof !== "all" && item.group !== state.group) continue;
       const m = matches(item, q);
       if (!m.show) continue;
       shown++;
@@ -275,9 +313,9 @@ function renderItems() {
     observeMore(more);
   }
 
-  $("#view-title").textContent = state.prof === "all"
-    ? "All professions"
-    : profsCache.find((p) => p.id === state.prof)?.name;
+  const profName = profsCache.find((p) => p.id === state.prof)?.name;
+  $("#view-title").textContent = state.prof === "all" ? "All professions"
+    : state.group ? `${profName} · ${state.group}` : profName;
 
   let stats = `${shown} item${shown === 1 ? "" : "s"}`;
   if (state.rowsLoaded) stats += ` · ${withCrafters} with crafters · ${names.size} crafter${names.size === 1 ? "" : "s"}`;
@@ -401,6 +439,7 @@ function update() {
   render();
   const params = new URLSearchParams();
   if (state.prof !== "all") params.set("p", state.prof);
+  if (state.group && state.prof !== "all") params.set("g", state.group);
   if (state.query.trim()) params.set("q", state.query.trim());
   const qs = params.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
@@ -448,6 +487,7 @@ function setupAddItem() {
 async function init() {
   const params = new URLSearchParams(location.search);
   state.prof = params.get("p") || "all";
+  state.group = params.get("g") || null;
   state.query = params.get("q") || "";
   $("#search").value = state.query;
 
