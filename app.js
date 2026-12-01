@@ -108,18 +108,22 @@ async function send(body) {
   return data;
 }
 
+// Names waiting on Google to confirm they were saved
+const adding = new Map(); // pendingKey -> row
+
 async function addCrafter(item, profName, character, { quiet } = {}) {
   const row = { type: item.type, id: item.id, name: item.name, profession: profName, character };
-  const before = state.rows;
-  state.rows = [...state.rows, row]; // show it right away
-  render();
+  const k = pendingKey(item, character);
+  if (adding.has(k)) return;
+  adding.set(k, row);
+  render(); // name shows dimmed with a spinner
   try {
-    await send({ action: "add", ...row });
+    await send({ action: "add", ...row }); // updates state.rows on success
     if (!quiet) toast(`Added ${character} to ${item.name}`, { undo: () => removeCrafter(item, profName, character, { quiet: true }) });
   } catch (e) {
-    state.rows = before;
     toast(e.message || "Couldn't save. Try again.", { error: true });
   }
+  adding.delete(k);
   render();
 }
 
@@ -154,18 +158,25 @@ function buildProfessions() {
   const byKey = new Map();
   profs.forEach((p) => p.items.forEach((it) => byKey.set(keyOf(it.type, it.id), it)));
 
-  for (const r of state.rows) {
+  const pendingRows = [...adding.values()].map((r) => ({ ...r, pending: true }));
+  for (const r of [...state.rows, ...pendingRows]) {
     const k = keyOf(r.type, r.id);
     let item = byKey.get(k);
     if (!item) {
       // An item someone added that isn't in crafts.json yet
       const prof = profs.find((p) => sameName(p.name, r.profession));
       if (!prof) continue;
-      item = { type: r.type, id: r.id, name: r.name, skill: 0, source: "", rep: "", crafters: [] };
+      item = { type: r.type, id: r.id, name: r.name, skill: 0, source: "", rep: "", crafters: [], adding: [] };
       prof.items.push(item);
       byKey.set(k, item);
     }
-    if (!item.crafters.some((c) => sameName(c, r.character))) item.crafters.push(r.character);
+    if (item.crafters.some((c) => sameName(c, r.character))) continue;
+    if (r.pending) {
+      item.adding = item.adding || [];
+      if (!item.adding.some((c) => sameName(c, r.character))) item.adding.push(r.character);
+    } else {
+      item.crafters.push(r.character);
+    }
   }
   return profs;
 }
@@ -297,7 +308,8 @@ function card(item, prof, crafterHits) {
   const k = keyOf(item.type, item.id);
   const editable = !!API_URL;
 
-  const crafters = item.crafters.length
+  const addingNames = (item.adding || []).filter((n) => !item.crafters.some((c) => sameName(c, n)));
+  const crafters = item.crafters.length || addingNames.length
     ? el("div", { class: "crafters" },
         [...item.crafters].sort((a, b) => a.localeCompare(b)).map((name) =>
           el("span", { class: "chip" + (crafterHits.has(name) ? " hit" : "") + (removing.has(pendingKey(item, name)) ? " removing" : "") },
@@ -316,6 +328,11 @@ function card(item, prof, crafterHits) {
               "aria-label": `Remove ${name} from ${item.name}`,
               onclick: () => removeCrafter(item, prof.name, name),
             }, "×") : null,
+          )),
+        addingNames.map((name) =>
+          el("span", { class: "chip removing" },
+            el("span", { class: "chip-name" }, name),
+            el("span", { class: "chip-spin", role: "status", "aria-label": `Saving ${name}` }),
           )))
     : el("p", { class: "none" }, "No crafters yet. Be the first!");
 
