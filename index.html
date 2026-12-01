@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=25">
 
   <!-- Wowhead tooltips: in-game style item/spell tooltips on hover -->
   <script>const whTooltips = { colorLinks: false, iconizeLinks: true, renameLinks: false, iconSize: "small" };</script>
@@ -84,13 +84,29 @@
   <dialog id="import" class="dialog dialog-wide">
     <form method="dialog">
       <h3>Import your recipes</h3>
-      <ol class="steps">
-        <li>Install the <a href="downloads/PrecisionCrafting.zip" download>Precision Crafting addon</a> (unzip it into your <code>Interface\AddOns</code> folder).</li>
-        <li>In game, open each of your profession windows once, then type <code>/pc</code>.</li>
-        <li>Press Ctrl+C in the box that pops up, and paste it below.</li>
-      </ol>
+      <div class="export-options">
+        <div class="export-opt">
+          <h4>ForeverAuras <span class="pill">recommended</span></h4>
+          <ol class="steps">
+            <li><button class="btn btn-ghost btn-sm" type="button" id="copy-aura">Copy aura</button> then in ForeverAuras click <b>Import</b> and paste it.</li>
+            <li>Open each of your profession windows once.</li>
+            <li>Click <b>Export recipes</b> at the top of the profession window, press Ctrl+C, and paste below.</li>
+          </ol>
+        </div>
+        <div class="export-opt">
+          <h4>Or the addon</h4>
+          <ol class="steps">
+            <li>Unzip the <a href="downloads/PrecisionCrafting.zip" download>Precision Crafting addon</a> into <code>Interface\AddOns</code>.</li>
+            <li>Open each of your profession windows once, then type <code>/pc</code>.</li>
+            <li>Press Ctrl+C in the box that pops up, and paste below.</li>
+          </ol>
+        </div>
+      </div>
       <label>Export line
         <textarea name="data" rows="3" spellcheck="false" placeholder="PCX1|Soggy|Alchemy:i13510,i13512,..."></textarea>
+      </label>
+      <label>Character name
+        <input name="character" type="text" maxlength="24" autocomplete="off" placeholder="Filled in from the export">
       </label>
       <div class="import-preview" aria-live="polite"></div>
       <label class="check">
@@ -120,6 +136,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=24"></script>
+  <script src="app.js?v=25"></script>
 </body>
 </html>

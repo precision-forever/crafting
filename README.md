@@ -47,13 +47,20 @@ python -m http.server 8000
 
 Then open http://localhost:8000.
 
-## Bulk import (addon)
+## Bulk import
 
-Guild members can import all their known recipes at once:
+Guild members can import all their known recipes at once, using either:
 
-1. Install the addon from `downloads/PrecisionCrafting.zip` (source in `addon/`) into `World of Warcraft\_forever_\Interface\AddOns`.
-2. In game, open each profession window once, then type `/pc`. (`/pc reset` clears what it saved.)
-3. Copy the line from the popup and paste it into **Import** on the site.
+- **ForeverAuras (recommended):** the aura string is `downloads/PrecisionCrafting.weakaura.txt` (the site's Import box has a **Copy aura** button). Import it in ForeverAuras, open each profession window once, then click **Export recipes** at the top of the profession window.
+- **Addon:** `downloads/PrecisionCrafting.zip` (source in `addon/`), unzipped into `World of Warcraft\_forever_\Interface\AddOns`. Open each profession window once, then type `/pc` (`/pc reset` clears what it saved).
 
-The export line looks like `PCX1|Character|Alchemy:i13510,i13512|Enchanting:s20034`.
-`i` = the item the recipe makes, `s` = the recipe's spell ID (used for enchants).
+Both show one line to copy and paste into **Import** on the site, for example
+`PCX1|Character|Alchemy:i13510,i13512|Enchanting:s20034`
+(`i` = the item the recipe makes, `s` = the recipe's spell ID, used for enchants).
+The character name comes from the line, but can be changed in the Import box.
+
+### Rebuilding the aura string
+
+The aura's code is `weakaura/init.lua` and `weakaura/trigger.lua`. After editing, run
+`python3 weakaura/build.py`. It packs the aura in the WeakAuras/ForeverAuras import format,
+decodes it again to check, and writes `downloads/PrecisionCrafting.weakaura.txt`.

@@ -621,17 +621,23 @@ function setupImport() {
   const form = dlg.querySelector("form");
   const area = form.querySelector("textarea");
   const preview = form.querySelector(".import-preview");
+  const nameInput = form.querySelector("[name=character]");
+  let nameEdited = false;
   const submit = form.querySelector("button[type=submit]");
   let parsed = null;
 
   const refresh = () => {
     parsed = parseImport(area.value);
+    // Use the name from the export unless the person typed their own
+    if (!nameEdited) nameInput.value = parsed?.character || "";
     preview.replaceChildren();
     submit.disabled = true;
     if (!area.value.trim()) return;
     if (!parsed) { preview.append(el("p", { class: "import-bad" }, "That doesn't look like a Precision Crafting export. It should start with PCX1|")); return; }
-    if (!parsed.character) { preview.append(el("p", { class: "import-bad" }, "Couldn't read the character name.")); return; }
-    preview.append(el("p", {}, "Character: ", el("b", {}, parsed.character)));
+    const who = cleanName(nameInput.value);
+    if (!who) { preview.append(el("p", { class: "import-bad" }, "Enter a character name (letters only, 2 to 24 long).")); return; }
+    parsed.character = who;
+    preview.append(el("p", {}, "Saving as: ", el("b", {}, who)));
     preview.append(el("ul", {}, parsed.profs.map((p) => el("li", {},
       el("b", {}, p.name), ": ",
       p.known ? `${p.matched} of ${p.total} recipes found on the site` : "not tracked on this site, skipped"))));
@@ -639,8 +645,22 @@ function setupImport() {
     submit.textContent = parsed.items.length ? `Import ${parsed.items.length} recipes` : "Import";
   };
   area.addEventListener("input", refresh);
+  nameInput.addEventListener("input", () => { nameEdited = nameInput.value.trim() !== ""; refresh(); });
+
+  const copyBtn = form.querySelector("#copy-aura");
+  copyBtn?.addEventListener("click", async () => {
+    try {
+      const text = (await (await fetch("downloads/PrecisionCrafting.weakaura.txt", { cache: "no-cache" })).text()).trim();
+      await navigator.clipboard.writeText(text);
+      copyBtn.textContent = "Copied!";
+    } catch {
+      copyBtn.textContent = "Copy failed";
+      toast("Couldn't copy automatically. Open downloads/PrecisionCrafting.weakaura.txt and copy it from there.", { error: true });
+    }
+    setTimeout(() => { copyBtn.textContent = "Copy aura"; }, 2000);
+  });
   dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
-  btn.addEventListener("click", () => { area.value = ""; refresh(); dlg.showModal(); area.focus(); });
+  btn.addEventListener("click", () => { area.value = ""; nameInput.value = ""; nameEdited = false; refresh(); dlg.showModal(); area.focus(); });
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
