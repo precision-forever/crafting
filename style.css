@@ -895,15 +895,14 @@ body { padding-bottom: 44px; }
 .dialog .check input { width: auto; flex: none; }
 .btn:disabled { opacity: .5; cursor: default; }
 
-.export-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 14px; }
+.export-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 10px 0 14px; }
 .export-opt { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .export-opt h4 { margin: 0 0 4px; font-size: 13px; }
 .export-opt .steps { margin: 0; padding-left: 18px; font-size: 12px; }
 .pill { margin-left: 4px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; color: var(--gold); border: 1px solid var(--gold-dim); vertical-align: 1px; }
 .btn-sm { padding: 2px 8px !important; font-size: 11px !important; }
-.dialog-wide { width: min(640px, calc(100vw - 32px)); }
-@media (max-width: 620px) { .export-options { grid-template-columns: 1fr; } }
+.dialog-wide { width: min(900px, calc(100vw - 32px)); }
+@media (max-width: 760px) { .export-options { grid-template-columns: 1fr; } }
 
 .field-note { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
-.export-opt-wide { grid-column: 1 / -1; }
 .muted-inline { margin-left: 6px; font-weight: 400; font-size: 11px; color: var(--muted); }
