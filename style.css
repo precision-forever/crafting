@@ -936,3 +936,4 @@ body { padding-bottom: 44px; }
 .toggle:has(input:checked) .tick::after { content: "✓"; font-weight: 800; }
 .toggle:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
 .tag-bop { font-size: 10px; padding: 0 5px; color: #d9a35b; border-color: rgba(217, 163, 91, .45); }
+.c-meta .mf { color: #6fc2ff; }

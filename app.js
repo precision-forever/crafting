@@ -224,7 +224,7 @@ function buildProfessions() {
     ...p,
     items: p.items.map((it) => ({
       type: it.type || "item", id: it.id, name: it.name,
-      skill: it.skill || 0, source: it.source || "", rep: it.rep || "", group: it.group || "Other",
+      skill: it.skill || 0, source: it.source || "", mf: it.mf || 0, rep: it.rep || "", group: it.group || "Other",
       quality: it.quality ?? 1, bop: !!it.bop, crafters: [],
     })),
   }));
@@ -346,7 +346,8 @@ function matches(item, q) {
   if (!q) return { show: true, crafterHits: new Set() };
   const crafterHits = new Set(item.crafters.filter((c) => norm(c).includes(q)));
   const nameHit = norm(item.name).includes(q) || String(item.id) === q
-    || norm(item.source).includes(q) || norm(item.rep).includes(q);
+    || norm(item.source).includes(q) || norm(item.rep).includes(q)
+    || (item.mf > 0 && norm("merchant's favor").includes(q));
   return { show: nameHit || crafterHits.size > 0, crafterHits };
 }
 
@@ -532,6 +533,7 @@ function card(item, prof, crafterHits) {
     el("div", { class: "c-skill", title: "Skill needed" }, item.skill || ""),
     el("div", { class: "c-meta" },
       el("span", { class: "src" }, item.source || "Unknown source"),
+      item.mf ? el("span", { class: "mf", title: "Cost at the Azeroth Commerce Authority camp" }, `${item.mf} Merchant's Favor`) : null,
       item.rep ? el("span", { class: "rep" }, item.rep) : null,
     ),
     el("div", { class: "c-crafters" }, crafters),

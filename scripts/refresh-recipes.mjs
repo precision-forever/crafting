@@ -7,6 +7,7 @@
 //   - the crafted items list                      -> item type/slot (for subgroups) and quality
 //   - each crafted item's tooltip                 -> Bind on Pickup flag
 //   - tooltips                                    -> which recipe a pattern teaches, rep, food effects
+//   - the Alliance Merchant's Favor vendors       -> vendor name and Merchant's Favor cost
 // If anything looks wrong (blocked, empty, far fewer recipes than before) it exits without writing.
 
 import fs from "node:fs";
@@ -58,6 +59,39 @@ async function listview(path, name) {
 
 async function tooltip(id) {
   try { return JSON.parse(await get(TIP(id))); } catch { return null; }
+}
+
+// Alliance vendors at the Azeroth Commerce Authority camp. Only the Alliance
+// vendor is listed on the site (each has a Horde counterpart selling the same).
+const MF_VENDORS = [256729, 256730, 256731, 256732, 256733, 256734, 256735]; // Nina Surefire, Stondry Darkhammer, Kalsey Sanden, Alynsia, Fritz Fizzle, Daniel Stitchsong, Mivin Shadowweave
+const MERCHANTS_FAVOR = 3402;
+
+// Returns Map("i<itemID>" | "s<spellID>" -> { vendor, mf }) for every recipe those vendors sell
+async function merchantFavor(known) {
+  const out = new Map();
+  for (const npc of MF_VENDORS) {
+    const html = await get(`${BASE}/npc=${npc}`);
+    const vendor = (html.match(/<title>([^<]*?) - NPC/) || [])[1];
+    const at = html.indexOf("id: 'sells'");
+    if (!vendor || at < 0) throw new Error(`Merchant's Favor vendor ${npc}: no sells list`);
+    const j = html.indexOf("[", html.indexOf("data:", at));
+    let depth = 0, e = j;
+    for (; e < html.length; e++) {
+      if (html[e] === "[") depth++;
+      else if (html[e] === "]" && --depth === 0) break;
+    }
+    const rows = JSON.parse(html.slice(j, e + 1)).filter((r) => r.classs === 9);
+    const tips = await pool(rows, 8, (r) => tooltip(r.id));
+    rows.forEach((r, k) => {
+      const tt = tips[k]?.tooltip || "";
+      const items = [...tt.matchAll(/item=(\d+)/g)].map((m) => "i" + m[1]).filter((x) => x !== "i" + r.id);
+      const spells = [...tt.matchAll(/spell=(\d+)/g)].map((m) => "s" + m[1]);
+      const key = items.find((x) => known.has(x)) || spells.find((x) => known.has(x));
+      const mf = (r.cost?.[0]?.[1] || []).find((c) => c[0] === MERCHANTS_FAVOR)?.[1] || 0;
+      if (key) out.set(key, { vendor, mf });
+    });
+  }
+  return out;
 }
 
 async function pool(items, n, fn) {
@@ -252,6 +286,18 @@ async function main() {
     }
     delete built.spellCount;
     profs.push(built);
+  }
+  const known = new Set(profs.flatMap((p) => p.items.map((it) => (it.type === "item" ? "i" : "s") + it.id)));
+  const favor = await merchantFavor(known);
+  console.log(`Merchant's Favor vendors: ${favor.size} recipes`);
+  for (const p of profs) {
+    for (const it of p.items) {
+      const f = favor.get((it.type === "item" ? "i" : "s") + it.id);
+      if (!f) continue;
+      const rest = (it.source || "").split(" · ").filter((x) => x && !x.startsWith("Vendor"));
+      it.source = [...rest, `Vendor: ${f.vendor}`].join(" · ");
+      if (f.mf) it.mf = f.mf;
+    }
   }
   const text = format(profs);
   const changed = text !== fs.readFileSync(OUT, "utf8");
