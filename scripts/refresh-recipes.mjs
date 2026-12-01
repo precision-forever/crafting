@@ -1,0 +1,261 @@
+// Rebuilds data/crafts.json from Wowhead's WoW Forever data.
+// Run daily by .github/workflows/refresh-recipes.yml. Needs Node 20+.
+//
+// For every profession it reads:
+//   - the profession's recipe (spell) list        -> what can be crafted, skill level
+//   - the recipe items (patterns, plans, formulas) -> where recipes come from, reputation
+//   - the crafted items list                      -> item type/slot (for subgroups) and quality
+//   - tooltips                                    -> which recipe a pattern teaches, rep, food effects
+// If anything looks wrong (blocked, empty, far fewer recipes than before) it exits without writing.
+
+import fs from "node:fs";
+import vm from "node:vm";
+
+const OUT = "data/crafts.json";
+const BASE = "https://www.wowhead.com/forever";
+const TIP = (id) => `https://nether.wowhead.com/forever/tooltip/item/${id}`;
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+
+const PROFS = [
+  { id: "alchemy", name: "Alchemy", icon: "trade_alchemy", group: "professions", filter: 1 },
+  { id: "blacksmithing", name: "Blacksmithing", icon: "trade_blacksmithing", group: "professions", filter: 2 },
+  { id: "enchanting", name: "Enchanting", icon: "trade_engraving", group: "professions", filter: 4 },
+  { id: "engineering", name: "Engineering", icon: "trade_engineering", group: "professions", filter: 5 },
+  { id: "leatherworking", name: "Leatherworking", icon: "inv_misc_armorkit_17", group: "professions", filter: 8 },
+  { id: "tailoring", name: "Tailoring", icon: "trade_tailoring", group: "professions", filter: 10 },
+  { id: "cooking", name: "Cooking", icon: "inv_misc_food_15", group: "secondary-skills", filter: 3 },
+];
+const SKIP = new Set(["Disenchant"]);
+
+/* ---------- fetching ---------- */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function get(url, tries = 3) {
+  for (let i = 1; ; i++) {
+    try {
+      const res = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "en-US,en;q=0.9" } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.text();
+    } catch (e) {
+      if (i >= tries) throw new Error(`${url}: ${e.message}`);
+      await sleep(1500 * i);
+    }
+  }
+}
+
+// Wowhead pages embed lists as `var listviewX = [...];` (JS, not always strict JSON)
+async function listview(path, name) {
+  const html = await get(BASE + path);
+  const key = `var ${name} = `;
+  const i = html.indexOf(key);
+  if (i < 0) return [];
+  const start = i + key.length;
+  const txt = html.slice(start, html.indexOf(";\n", start));
+  try { return JSON.parse(txt); } catch { /* fall through */ }
+  return vm.runInNewContext(`(${txt})`, Object.create(null), { timeout: 2000 });
+}
+
+async function tooltip(id) {
+  try { return JSON.parse(await get(TIP(id))); } catch { return null; }
+}
+
+async function pool(items, n, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: n }, async () => {
+    while (i < items.length) { const k = i++; out[k] = await fn(items[k]); }
+  }));
+  return out;
+}
+
+const plain = (html) => (html || "").replace(/<br\s*\/?>/g, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
+
+/* ---------- source text ---------- */
+const SRC = { 2: "Drop", 4: "Quest", 5: "Vendor", 6: "Trainer", 7: "Discovery", 16: "Fishing", 21: "Pickpocket", 10: "Starter" };
+function sourceText(codes, more) {
+  const parts = [];
+  const names = (more || []).filter((m) => m && m.n);
+  const list = (arr, max = 2) => `${arr.slice(0, max).join(", ")}${arr.length > max ? ` +${arr.length - max} more` : ""}`;
+  for (const c of codes) {
+    if (!SRC[c]) continue;
+    if (c === 6) { parts.push("Trainer"); continue; }
+    if (c === 2) { const nm = names.filter((m) => [1, 2, 3].includes(m.t)).map((m) => m.n); parts.push(nm.length ? `Drop: ${list(nm)}` : "World drop"); continue; }
+    if (c === 5) { const nm = names.filter((m) => m.t === 1).map((m) => m.n); parts.push(nm.length ? `Vendor: ${list(nm)}` : "Vendor"); continue; }
+    if (c === 4) { const nm = names.filter((m) => m.t === 5).map((m) => m.n); parts.push(nm.length ? `Quest: ${list(nm, 1)}` : "Quest"); continue; }
+    parts.push(SRC[c]);
+  }
+  return [...new Set(parts)].join(" · ");
+}
+
+/* ---------- subgroups ---------- */
+const SLOT = { 1: "Head", 2: "Neck", 3: "Shoulders", 4: "Shirts", 5: "Chest", 20: "Chest", 6: "Waist", 7: "Legs", 8: "Feet", 9: "Wrists", 10: "Hands", 11: "Rings", 12: "Trinkets", 16: "Cloaks" };
+const ENCH = { bracer: "Bracers", chest: "Chest", cloak: "Cloaks", boots: "Boots", gloves: "Gloves", shield: "Shields", weapon: "Weapons", "2h weapon": "2H Weapons", necklace: "Necklaces", "off-hand": "Shields" };
+const MERGE = {
+  alchemy: { "Stones & Oils": "Oils & Dyes", "Other Gear": "Other", Materials: "Other" },
+  blacksmithing: { "Item Enhancements": "Stones & Enhancements", "Stones & Oils": "Stones & Enhancements", Shields: "Weapons" },
+  enchanting: { Leather: "Materials" },
+  engineering: { Waist: "Wearables", Feet: "Wearables", Cloaks: "Wearables", Neck: "Wearables", Shields: "Wearables", Weapons: "Guns", "Item Enhancements": "Scopes", "Stones & Oils": "Other" },
+  leatherworking: { Bags: "Quivers & Pouches" },
+};
+const FOOD = [["stamina", "Stamina"], ["spirit", "Spirit"], ["strength", "Strength"], ["agility", "Agility"], ["intellect", "Intellect"],
+  ["attack power", "Attack Power"], ["spell damage", "Spell Power"], ["spell power", "Spell Power"], ["damage and healing", "Spell Power"],
+  ["healing", "Healing"], ["mana every", "Mana Regen"], ["mana per", "Mana Regen"], ["fishing", "Profession Skill"],
+  ["herbalism", "Profession Skill"], ["skinning", "Profession Skill"], ["mining", "Profession Skill"], ["resist", "Resistance"],
+  ["critical", "Crit & Hit"], ["hit", "Crit & Hit"], ["armor", "Other Buffs"], ["speed", "Other Buffs"]];
+
+const isCamp = (id) => id >= 279940 && id <= 279999;
+
+function foodGroup(text) {
+  const t = (text || "").toLowerCase();
+  if (t.includes("well fed")) {
+    const buff = t.split("well fed")[1];
+    let best = null;
+    for (const [k, label] of FOOD) {
+      const i = buff.indexOf(k);
+      if (i >= 0 && (!best || i < best[0])) best = [i, label];
+    }
+    return best ? best[1] : "Other Buffs";
+  }
+  if (t.includes("restores") && t.includes("mana")) return "Drinks (Mana)";
+  if (t.includes("restores") && t.includes("health")) return "Health Only";
+  return "Special Effects";
+}
+
+function itemGroup(prof, it, info, foodText) {
+  if (it.type === "spell") {
+    const m = it.name.match(/^Enchant (.+?) - /);
+    return m ? ENCH[m[1].toLowerCase()] || "Other" : "Other";
+  }
+  if (isCamp(it.id)) return "Campsite";
+  if (prof === "cooking") return foodGroup(foodText);
+  if (!info) return "Other";
+  const [cl, sub, slot] = info;
+  if (cl === 2) {
+    if (prof === "enchanting") return "Wands & Staves";
+    if (prof === "engineering" && slot === 15) return "Guns";
+    if (slot === 25) return "Tools";
+    return "Weapons";
+  }
+  if (cl === 4) {
+    if (sub === 6) return "Shields";
+    if (slot === 23 || slot === 28) return "Relics & Off-hands";
+    if (prof === "engineering") { if (slot === 1) return "Goggles & Helmets"; if (slot === 12) return "Trinkets"; }
+    return SLOT[slot] || "Other Gear";
+  }
+  if (cl === 1) return "Bags";
+  if (cl === 11) return "Quivers & Pouches";
+  if (cl === 6) return "Ammo";
+  if (cl === 0) {
+    return { 1: "Potions", 2: "Elixirs", 3: "Flasks", 5: "Food & Drink", [-3]: "Stones & Oils", 0: "Explosives", 14: "Gadgets" }[sub]
+      ?? (sub === 6 ? (prof === "leatherworking" ? "Armor Kits & Enhancements" : "Item Enhancements") : "Other");
+  }
+  if (cl === 7) {
+    if (it.name.startsWith("Transmute")) return "Transmutes";
+    if (prof === "engineering") return sub === 2 ? "Explosives" : "Parts";
+    if (prof === "enchanting" && sub === 12) return "Rods";
+    if (sub === 5) return "Cloth";
+    if (sub === 6) return "Leather";
+    if (prof === "alchemy" && sub === 11) return "Oils & Dyes";
+    return "Materials";
+  }
+  if (cl === 15) return { 2: "Pets", 3: "Fireworks" }[sub] || "Gadgets";
+  return "Other";
+}
+
+/* ---------- build ---------- */
+async function buildProfession(p) {
+  const spells = await listview(`/spells/${p.group}/${p.id}`, "listviewspells");
+  const recipes = await listview(`/items/recipes/${p.id}`, "listviewitems");
+  const crafted = await listview(`/items?filter=86;${p.filter};0`, "listviewitems");
+  const info = new Map(crafted.map((x) => [x.id, [x.classs, x.subclass, x.slot || 0, x.quality]]));
+
+  // Which recipe does each pattern teach, and does it need reputation?
+  const tips = await pool(recipes, 8, (r) => tooltip(r.id));
+  const bySpell = new Map();
+  recipes.forEach((r, i) => {
+    const html = tips[i]?.tooltip || "";
+    const sp = html.match(/spell=(\d+)/);
+    if (!sp) return;
+    const rep = plain(html).match(/Requires ([^\n]+?) - (Neutral|Friendly|Honored|Revered|Exalted)/);
+    const list = bySpell.get(+sp[1]) || [];
+    list.push({ r, rep: rep ? `${rep[1].trim()} - ${rep[2]}` : null });
+    bySpell.set(+sp[1], list);
+  });
+
+  const items = [];
+  const seen = new Set();
+  for (const s of spells) {
+    const name = s.displayName || s.name;
+    if (s.learnedat === 9999 || s.name === p.name || SKIP.has(name)) continue;
+    if (!s.creates && p.id !== "enchanting") continue;
+    const linked = bySpell.get(s.id) || [];
+    const codes = new Set(s.source || []);
+    linked.forEach((l) => (l.r.source || []).forEach((c) => codes.add(c)));
+    const it = { type: s.creates ? "item" : "spell", id: s.creates ? s.creates[0] : s.id, name, skill: s.learnedat || 0 };
+    const key = it.type + it.id + it.name;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const src = sourceText([...codes].sort((a, b) => (a === 6 ? -1 : b === 6 ? 1 : a - b)), linked.flatMap((l) => l.r.sourcemore || []));
+    if (src) it.source = src;
+    const rep = linked.map((l) => l.rep).find(Boolean);
+    if (rep) it.rep = rep;
+    // Quality: crafted item's rarity; enchants use their formula's rarity. Never grey.
+    const q = it.type === "item" ? info.get(it.id)?.[3] : Math.max(-1, ...linked.map((l) => l.r.quality ?? -1));
+    it.quality = Math.max(1, Number.isInteger(q) ? q : 1);
+    items.push(it);
+  }
+
+  // Cooking groups come from each food's effect text
+  const food = new Map();
+  if (p.id === "cooking") {
+    const ft = await pool(items, 8, (it) => tooltip(it.id));
+    items.forEach((it, i) => food.set(it.id, plain(ft[i]?.tooltip)));
+  }
+  for (const it of items) {
+    const g = itemGroup(p.id, it, info.get(it.id), food.get(it.id));
+    it.group = MERGE[p.id]?.[g] || g;
+  }
+
+  items.sort((a, b) => a.skill - b.skill || a.name.localeCompare(b.name));
+  return { id: p.id, name: p.name, icon: p.icon, items, spellCount: spells.length };
+}
+
+function format(profs) {
+  const lines = ["{", '  "professions": ['];
+  profs.forEach((p, pi) => {
+    lines.push("    {", `      "id": ${JSON.stringify(p.id)},`, `      "name": ${JSON.stringify(p.name)},`, `      "icon": ${JSON.stringify(p.icon)},`, '      "items": [');
+    p.items.forEach((it, i) => lines.push("        " + JSON.stringify(it) + (i < p.items.length - 1 ? "," : "")));
+    lines.push("      ]", "    }" + (pi < profs.length - 1 ? "," : ""));
+  });
+  lines.push("  ]", "}", "");
+  return lines.join("\n");
+}
+
+async function main() {
+  const before = JSON.parse(fs.readFileSync(OUT, "utf8"));
+  const beforeCount = Object.fromEntries(before.professions.map((p) => [p.id, p.items.length]));
+  const profs = [];
+  for (const p of PROFS) {
+    const built = await buildProfession(p);
+    const prev = beforeCount[p.id] || 0;
+    console.log(`${p.name}: ${built.items.length} recipes (was ${prev}), ${built.items.filter((i) => i.rep).length} need rep, ${built.items.filter((i) => !i.source).length} unknown source`);
+    // Safety: a blocked or broken page shows up as an empty or much smaller list
+    if (!built.spellCount || built.items.length < prev * 0.8) {
+      console.error(`Stopping: ${p.name} returned ${built.items.length} recipes, expected about ${prev}. Leaving ${OUT} unchanged.`);
+      process.exit(1);
+    }
+    delete built.spellCount;
+    profs.push(built);
+  }
+  const text = format(profs);
+  const changed = text !== fs.readFileSync(OUT, "utf8");
+  fs.writeFileSync(OUT, text);
+  fs.writeFileSync("data/refresh.json", JSON.stringify({
+    checked: new Date().toISOString(),
+    changed,
+    recipes: Object.fromEntries(profs.map((p) => [p.name, p.items.length])),
+  }, null, 2) + "\n");
+  console.log(`Wrote ${OUT}: ${profs.reduce((n, p) => n + p.items.length, 0)} recipes (${changed ? "changed" : "no changes"}).`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

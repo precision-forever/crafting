@@ -1,0 +1,49 @@
+name: Refresh recipes from Wowhead
+
+on:
+  schedule:
+    - cron: "17 11 * * *"   # every day, about 3:17 AM Pacific
+  workflow_dispatch:         # "Run workflow" button on the Actions tab
+  push:
+    branches: [main]
+    paths:
+      - scripts/refresh-recipes.mjs
+      - .github/workflows/refresh-recipes.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-recipes
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Rebuild data/crafts.json from Wowhead
+        run: node scripts/refresh-recipes.mjs
+
+      - name: Commit if anything changed
+        run: |
+          if git diff --quiet -- data/; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          git config user.name "Precision Forever"
+          git config user.email "precision-forever@users.noreply.github.com"
+          git add data/crafts.json data/refresh.json
+          if git diff --cached --quiet -- data/crafts.json; then
+            git commit -m "Daily Wowhead check: no recipe changes"
+          else
+            git commit -m "Daily recipe refresh from Wowhead"
+          fi
+          git pull --rebase
+          git push
