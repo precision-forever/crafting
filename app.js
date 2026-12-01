@@ -279,10 +279,14 @@ function renderItems() {
     ? "All professions"
     : profsCache.find((p) => p.id === state.prof)?.name;
 
-  let stats = `${shown} item${shown === 1 ? "" : "s"} · ${withCrafters} with crafters · ${names.size} crafter${names.size === 1 ? "" : "s"}`;
-  if (!state.rowsLoaded) stats += " · loading names…";
+  let stats = `${shown} item${shown === 1 ? "" : "s"}`;
+  if (state.rowsLoaded) stats += ` · ${withCrafters} with crafters · ${names.size} crafter${names.size === 1 ? "" : "s"}`;
   if (state.rowsError) stats += " · couldn't load names, try refreshing";
-  $("#view-stats").textContent = stats;
+  const statsEl = $("#view-stats");
+  statsEl.replaceChildren(stats);
+  if (!state.rowsLoaded) {
+    statsEl.append(el("span", { class: "loading-pill" }, el("span", { class: "chip-spin" }), "Loading crafters…"));
+  }
 
   $("#empty").hidden = shown > 0;
 
@@ -309,7 +313,9 @@ function card(item, prof, crafterHits) {
   const editable = !!API_URL;
 
   const addingNames = (item.adding || []).filter((n) => !item.crafters.some((c) => sameName(c, n)));
-  const crafters = item.crafters.length || addingNames.length
+  const crafters = !state.rowsLoaded
+    ? el("p", { class: "crafters-loading" }, el("span", { class: "chip-spin" }), "Loading crafters…")
+    : item.crafters.length || addingNames.length
     ? el("div", { class: "crafters" },
         [...item.crafters].sort((a, b) => a.localeCompare(b)).map((name) =>
           el("span", { class: "chip" + (crafterHits.has(name) ? " hit" : "") + (removing.has(pendingKey(item, name)) ? " removing" : "") },
