@@ -5,6 +5,7 @@
 //   - the profession's recipe (spell) list        -> what can be crafted, skill level
 //   - the recipe items (patterns, plans, formulas) -> where recipes come from, reputation
 //   - the crafted items list                      -> item type/slot (for subgroups) and quality
+//   - each crafted item's tooltip                 -> Bind on Pickup flag
 //   - tooltips                                    -> which recipe a pattern teaches, rep, food effects
 // If anything looks wrong (blocked, empty, far fewer recipes than before) it exits without writing.
 
@@ -204,6 +205,11 @@ async function buildProfession(p) {
     it.quality = Math.max(1, Number.isInteger(q) ? q : 1);
     items.push(it);
   }
+
+  // Bind on Pickup: read from the crafted item's own tooltip (not the recipe's),
+  // so BoE items with a BoP recipe stay visible on the site
+  const bindTips = await pool(items, 8, (it) => (it.type === "item" ? tooltip(it.id) : null));
+  items.forEach((it, i) => { if (/Binds when picked up|Soulbound/.test(bindTips[i]?.tooltip || "")) it.bop = true; });
 
   // Cooking groups come from each food's effect text
   const food = new Map();

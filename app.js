@@ -23,7 +23,11 @@ const state = {
   sort: "skill-desc",  // skill-desc | skill | name | rarity | crafters
   group: null,         // subgroup inside the selected profession
   open: true,          // whether the selected profession's submenu is open
+  hideBop: true,       // hide items that bind when picked up (nobody else can use them)
 };
+
+// Items that pass the BoP filter
+const vis = (items) => state.hideBop ? items.filter((it) => !it.bop) : items;
 
 // Order subgroups appear in the submenu; anything not listed goes before Campsite/Other
 const GROUP_ORDER = ["Weapons", "2H Weapons", "Guns", "Shields", "Head", "Goggles & Helmets", "Neck", "Shoulders",
@@ -219,7 +223,7 @@ function buildProfessions() {
     items: p.items.map((it) => ({
       type: it.type || "item", id: it.id, name: it.name,
       skill: it.skill || 0, source: it.source || "", rep: it.rep || "", group: it.group || "Other",
-      quality: it.quality ?? 1, crafters: [],
+      quality: it.quality ?? 1, bop: !!it.bop, crafters: [],
     })),
   }));
   const byKey = new Map();
@@ -285,12 +289,12 @@ function render() {
 function renderProfs() {
   const nav = $("#profs");
   nav.replaceChildren();
-  const total = profsCache.reduce((n, p) => n + p.items.length, 0);
-  const fr = profsCache.reduce((n, p) => n + p.items.filter((it) => featured.has(keyOf(it.type, it.id))).length, 0);
+  const total = profsCache.reduce((n, p) => n + vis(p.items).length, 0);
+  const fr = profsCache.reduce((n, p) => n + vis(p.items).filter((it) => featured.has(keyOf(it.type, it.id))).length, 0);
   nav.append(profButton("featured", FR, null, state.rowsLoaded ? fr : "…", "★"));
   nav.append(profButton("all", "All professions", null, total, "◆"));
   for (const p of profsCache) {
-    nav.append(profButton(p.id, p.name, p.icon, p.items.length));
+    nav.append(profButton(p.id, p.name, p.icon, vis(p.items).length));
     if (state.prof === p.id && state.open) nav.append(subnav(p));
   }
 
@@ -303,7 +307,7 @@ function renderProfs() {
 
 function subnav(prof) {
   const counts = new Map();
-  for (const it of prof.items) counts.set(it.group, (counts.get(it.group) || 0) + 1);
+  for (const it of vis(prof.items)) counts.set(it.group, (counts.get(it.group) || 0) + 1);
   const groups = [...counts.keys()].sort((a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b));
   const btn = (g, label, n) => el("button", {
     class: "sub-btn" + (state.group === g ? " active" : ""),
@@ -312,7 +316,7 @@ function subnav(prof) {
     onclick: () => { state.group = g; state.openForm = null; update(); },
   }, el("span", { class: "name" }, label), el("span", { class: "count" }, n));
   return el("div", { class: "subnav", role: "group", "aria-label": `${prof.name} groups` },
-    btn(null, `All ${prof.name}`, prof.items.length),
+    btn(null, `All ${prof.name}`, vis(prof.items).length),
     groups.map((g) => btn(g, g, counts.get(g))),
   );
 }
@@ -350,7 +354,7 @@ function renderItems() {
   const q = norm(state.query.trim());
 
   const profs = isMulti() ? profsCache : profsCache.filter((p) => p.id === state.prof);
-  let shown = 0, withCrafters = 0, drawn = 0;
+  let shown = 0, withCrafters = 0, drawn = 0, bopHidden = 0;
   const names = new Set();
 
   for (const prof of profs) {
@@ -361,6 +365,7 @@ function renderItems() {
       if (state.group && !isMulti() && item.group !== state.group) continue;
       const m = matches(item, q);
       if (!m.show) continue;
+      if (state.hideBop && item.bop) { bopHidden++; continue; }
       shown++;
       if (item.crafters.length) withCrafters++;
       item.crafters.forEach((c) => names.add(c.toLowerCase()));
@@ -388,6 +393,7 @@ function renderItems() {
 
   let stats = `${shown} item${shown === 1 ? "" : "s"}`;
   if (state.rowsLoaded) stats += ` · ${withCrafters} with crafters · ${names.size} crafter${names.size === 1 ? "" : "s"}`;
+  if (bopHidden) stats += ` · ${bopHidden} BoP hidden`;
   if (state.rowsError) stats += " · couldn't load names, try refreshing";
   const statsEl = $("#view-stats");
   statsEl.replaceChildren(stats);
@@ -519,6 +525,7 @@ function card(item, prof, crafterHits) {
     el("div", { class: "c-name" },
       starButton(item),
       el("a", { class: `item-link q${item.quality ?? 1}`, href: wowheadUrl(item), target: "_blank", rel: "noopener" }, item.name),
+      item.bop ? el("span", { class: "tag tag-bop", title: "Binds when picked up: only the crafter can use it" }, "BoP") : null,
     ),
     el("div", { class: "c-skill", title: "Skill needed" }, item.skill || ""),
     el("div", { class: "c-meta" },
@@ -536,6 +543,7 @@ function update() {
   if (state.prof !== "featured") params.set("p", state.prof);
   if (state.group && !isMulti()) params.set("g", state.group);
   if (state.sort !== "skill-desc") params.set("s", state.sort);
+  if (!state.hideBop) params.set("bop", "1");
   if (state.query.trim()) params.set("q", state.query.trim());
   const qs = params.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
@@ -714,6 +722,12 @@ async function init() {
   state.group = params.get("g") || null;
   state.sort = SORTS[params.get("s")] ? params.get("s") : "skill-desc";
   $("#sort").value = state.sort;
+  state.hideBop = params.get("bop") !== "1";
+  const bopBox = $("#hide-bop");
+  if (bopBox) {
+    bopBox.checked = state.hideBop;
+    bopBox.addEventListener("change", (e) => { state.hideBop = e.target.checked; state.openForm = null; update(); });
+  }
   $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; update(); });
   state.query = params.get("q") || "";
   $("#search").value = state.query;
