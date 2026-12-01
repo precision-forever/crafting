@@ -289,7 +289,7 @@ h1 {
 }
 
 .btn-ghost { background: var(--panel); color: var(--text); }
-.btn-ghost:hover { border-color: var(--gold-dim); color: var(--gold); }
+.btn-ghost:hover { border-color: #fff; }
 
 .active-filter {
   display: flex;
@@ -927,7 +927,7 @@ body { padding-bottom: 44px; }
   cursor: pointer; user-select: none;
   transition: border-color .15s, color .15s;
 }
-.toggle:hover { border-color: var(--gold-dim); color: var(--gold); }
+.toggle:hover { border-color: #fff; }
 .toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .toggle .tick {
   display: inline-grid; place-items: center; width: 14px; height: 14px;
