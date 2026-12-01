@@ -18,7 +18,6 @@ const state = {
   rowsError: false,
   prof: "all",
   query: "",
-  onlyCrafted: false,
   openForm: null,      // item key whose "add me" form is open
 };
 
@@ -216,7 +215,6 @@ function renderItems() {
     const cards = [];
     const items = [...prof.items].sort((a, b) => a.name.localeCompare(b.name));
     for (const item of items) {
-      if (state.onlyCrafted && item.crafters.length === 0) continue;
       const m = matches(item, q);
       if (!m.show) continue;
       cards.push(card(item, prof, m.crafterHits));
@@ -337,7 +335,6 @@ function update() {
   const params = new URLSearchParams();
   if (state.prof !== "all") params.set("p", state.prof);
   if (state.query.trim()) params.set("q", state.query.trim());
-  if (state.onlyCrafted) params.set("crafted", "1");
   const qs = params.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
 }
@@ -385,9 +382,7 @@ async function init() {
   const params = new URLSearchParams(location.search);
   state.prof = params.get("p") || "all";
   state.query = params.get("q") || "";
-  state.onlyCrafted = params.get("crafted") === "1";
   $("#search").value = state.query;
-  $("#only-crafted").checked = state.onlyCrafted;
 
   try {
     const res = await fetch("data/crafts.json", { cache: "no-cache" });
@@ -406,7 +401,6 @@ async function init() {
     clearTimeout(t);
     t = setTimeout(() => { state.query = e.target.value; state.openForm = null; update(); }, 120);
   });
-  $("#only-crafted").addEventListener("change", (e) => { state.onlyCrafted = e.target.checked; update(); });
   document.addEventListener("keydown", (e) => {
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
     if (e.key === "/" && !typing) { e.preventDefault(); $("#search").focus(); }
