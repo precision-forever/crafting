@@ -61,7 +61,7 @@ function doPost(e) {
 
     const sh = sheet_();
     const character = cleanName_(req.character);
-    if (!character) return json_({ ok: false, error: 'Character names are letters only, 2 to 50 long.' });
+    if (!character) return json_({ ok: false, error: 'Character names are letters and spaces, 2 to 50 long.' });
 
     const values = sh.getDataRange().getValues();
     const matches = [];
@@ -94,7 +94,7 @@ function doPost(e) {
 
 function bulk_(req) {
   const character = cleanName_(req.character);
-  if (!character) return json_({ ok: false, error: 'Character names are letters only, 2 to 50 long.' });
+  if (!character) return json_({ ok: false, error: 'Character names are letters and spaces, 2 to 50 long.' });
   const items = Array.isArray(req.items) ? req.items.slice(0, 2000) : [];
   const replace = (Array.isArray(req.replaceProfessions) ? req.replaceProfessions : [])
     .map((p) => PROFESSIONS.find((x) => x.toLowerCase() === String(p).toLowerCase())).filter(Boolean);
@@ -197,9 +197,10 @@ function tab_(name, headers) {
 }
 
 function cleanName_(s) {
-  s = String(s || '').trim();
-  if (!/^[\p{L}]{2,50}$/u.test(s)) return '';
-  return s.charAt(0).toLocaleUpperCase() + s.slice(1).toLocaleLowerCase();
+  // Forever names are first and last name: letters, with single spaces between words
+  s = String(s || '').trim().replace(/\s+/g, ' ');
+  if (s.length < 2 || s.length > 50 || !/^\p{L}+( \p{L}+)*$/u.test(s)) return '';
+  return s.split(' ').map(function (w) { return w.charAt(0).toLocaleUpperCase() + w.slice(1).toLocaleLowerCase(); }).join(' ');
 }
 
 function cleanText_(s, max) {

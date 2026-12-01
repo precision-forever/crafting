@@ -916,3 +916,4 @@ body { padding-bottom: 44px; }
   text-transform: uppercase;
   color: var(--muted);
 }
+.chip-name { white-space: nowrap; }
