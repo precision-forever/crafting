@@ -424,6 +424,21 @@ h1 {
 
 @media (hover: none) { .chip-x { opacity: .8; } }
 
+.chip.removing { opacity: .6; }
+.chip.removing .chip-name { pointer-events: none; }
+
+.chip-spin {
+  width: 14px;
+  height: 14px;
+  margin: 0 7px 0 3px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .15);
+  border-top-color: var(--gold);
+  animation: spin .7s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
 .none { color: var(--muted); font-size: 13px; font-style: italic; }
 
 .card-foot {

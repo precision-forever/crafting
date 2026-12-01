@@ -123,17 +123,22 @@ async function addCrafter(item, profName, character, { quiet } = {}) {
   render();
 }
 
+// Names waiting on Google to confirm removal: "item:123|name"
+const removing = new Set();
+const pendingKey = (item, name) => `${keyOf(item.type, item.id)}|${name.toLowerCase()}`;
+
 async function removeCrafter(item, profName, character, { quiet } = {}) {
-  const before = state.rows;
-  state.rows = state.rows.filter((r) => !(keyOf(r.type, r.id) === keyOf(item.type, item.id) && sameName(r.character, character)));
-  render();
+  const k = pendingKey(item, character);
+  if (removing.has(k)) return;
+  removing.add(k);
+  render(); // name stays, spinner replaces the ×
   try {
-    await send({ action: "remove", type: item.type, id: item.id, character });
+    await send({ action: "remove", type: item.type, id: item.id, character }); // updates state.rows on success
     if (!quiet) toast(`Removed ${character} from ${item.name}`, { undo: () => addCrafter(item, profName, character, { quiet: true }) });
   } catch (e) {
-    state.rows = before;
-    toast(e.message || "Couldn't save. Try again.", { error: true });
+    toast(e.message || "Couldn't remove. Try again.", { error: true });
   }
+  removing.delete(k);
   render();
 }
 
@@ -295,14 +300,16 @@ function card(item, prof, crafterHits) {
   const crafters = item.crafters.length
     ? el("div", { class: "crafters" },
         [...item.crafters].sort((a, b) => a.localeCompare(b)).map((name) =>
-          el("span", { class: "chip" + (crafterHits.has(name) ? " hit" : "") },
+          el("span", { class: "chip" + (crafterHits.has(name) ? " hit" : "") + (removing.has(pendingKey(item, name)) ? " removing" : "") },
             el("button", {
               class: "chip-name",
               type: "button",
               title: `Show everything ${name} can craft`,
               onclick: () => { $("#search").value = name; state.query = name; state.prof = "all"; update(); },
             }, name),
-            editable ? el("button", {
+            editable && removing.has(pendingKey(item, name))
+              ? el("span", { class: "chip-spin", role: "status", "aria-label": `Removing ${name}` })
+              : editable ? el("button", {
               class: "chip-x",
               type: "button",
               title: `Remove ${name}`,
