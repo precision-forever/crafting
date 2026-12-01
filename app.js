@@ -71,14 +71,15 @@ function refreshTooltips() {
 /* ---------- Toast ---------- */
 let toastTimer;
 function toast(msg, { undo, error } = {}) {
-  const t = $("#toast");
+  let t = $("#toast");
+  if (!t) { t = el("div", { id: "toast", class: "toast", role: "status" }); document.body.append(t); }
   t.replaceChildren(el("span", {}, msg));
   if (undo) t.append(el("button", { type: "button", onclick: () => { hideToast(); undo(); } }, "Undo"));
   t.className = "toast show" + (error ? " error" : "");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, 5000);
 }
-function hideToast() { $("#toast").className = "toast"; }
+function hideToast() { const t = $("#toast"); if (t) t.className = "toast"; }
 
 /* ---------- API ---------- */
 async function loadRows() {
@@ -345,7 +346,9 @@ function update() {
 function setupAddItem() {
   const dlg = $("#add-item");
   const btn = $("#add-new-item");
-  if (!API_URL) { btn.hidden = true; return; }
+  if (!btn) return;
+  // Hide the button if the backend isn't set, or if an older cached page has no dialog
+  if (!API_URL || !dlg) { btn.hidden = true; return; }
 
   const sel = dlg.querySelector("[name=profession]");
   sel.replaceChildren(...state.catalog.professions.map((p) => el("option", { value: p.name }, p.name)));
@@ -412,7 +415,7 @@ async function init() {
   // Pick up other people's changes when coming back to the tab
   document.addEventListener("visibilitychange", () => { if (!document.hidden && state.openForm === null) loadRows(); });
 
-  setupAddItem();
+  try { setupAddItem(); } catch (e) { console.error(e); }
   update();
   loadRows();
 }
