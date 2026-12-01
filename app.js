@@ -29,7 +29,8 @@ const state = {
 const GROUP_ORDER = ["Weapons", "2H Weapons", "Guns", "Shields", "Head", "Goggles & Helmets", "Neck", "Shoulders",
   "Cloaks", "Chest", "Shirts", "Wrists", "Bracers", "Hands", "Gloves", "Waist", "Legs", "Feet", "Boots", "Necklaces",
   "Relics & Off-hands", "Wands & Staves", "Trinkets", "Wearables", "Potions", "Elixirs", "Flasks", "Transmutes",
-  "Oils & Dyes", "Apprentice (1-74)", "Journeyman (75-149)", "Expert (150-224)", "Artisan (225+)", "Feasts & Specials",
+  "Oils & Dyes", "Stamina", "Strength", "Agility", "Intellect", "Spirit", "Attack Power", "Spell Power", "Healing",
+  "Crit & Hit", "Profession Skill", "Other Buffs", "Health Only", "Special Effects",
   "Bags", "Quivers & Pouches", "Armor Kits & Enhancements", "Stones & Enhancements", "Stones & Oils", "Explosives",
   "Gadgets", "Fireworks", "Pets", "Scopes", "Ammo", "Parts", "Rods", "Tools", "Cloth", "Leather", "Materials",
   "Campsite", "Other"];
