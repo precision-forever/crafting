@@ -157,25 +157,75 @@ function env.showExport()
   box.edit:HighlightText()
 end
 
--- "Export recipes" button on whichever profession window this client uses
-local buttons = {}
-function env.addButtons()
-  for _, name in ipairs({ "ProfessionsFrame", "TradeSkillFrame", "CraftFrame" }) do
-    local frame = _G[name]
-    if frame and not buttons[name] then
-      local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-      b:SetSize(120, 22)
-      b:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -4, 2)
-      b:SetText("Export recipes")
-      b:SetScript("OnClick", function() env.showExport() end)
-      buttons[name] = b
+-- "Export recipes" button. It's its own frame (not a child of the profession
+-- window), so it works whatever the profession window is called on this client.
+-- It shows while a profession window is open and can be dragged anywhere.
+local HOSTS = { "ProfessionsFrame", "TradeSkillFrame", "CraftFrame", "ClassicProfessionsFrame", "TradeSkillMasterFrame" }
+local btn, reported
+
+local function findHost()
+  for _, name in ipairs(HOSTS) do
+    local f = _G[name]
+    if f and f.IsShown and f:IsShown() then return f, name end
+  end
+end
+
+local function placeButton()
+  btn:ClearAllPoints()
+  local pos = env.saved.btnPos
+  if pos then
+    btn:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    return
+  end
+  local host, name = findHost()
+  if host then
+    btn:SetPoint("TOPLEFT", host, "TOPRIGHT", 4, -4)
+  else
+    btn:SetPoint("TOP", UIParent, "TOP", 0, -120)
+  end
+  if not reported then
+    reported = true
+    if host then
+      msg("Export recipes button is to the right of the profession window (" .. name .. "). You can drag it.")
+    else
+      msg("Export recipes button is near the top of your screen. You can drag it next to the profession window.")
     end
   end
 end
 
-function env.onEvent()
+function env.addButtons()
+  if not btn then
+    btn = CreateFrame("Button", "PrecisionCraftingWAButton", UIParent, "UIPanelButtonTemplate")
+    btn:SetSize(120, 24)
+    btn:SetFrameStrata("HIGH")
+    btn:SetText("Export recipes")
+    btn:SetMovable(true)
+    btn:RegisterForDrag("LeftButton")
+    btn:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    btn:SetScript("OnDragStop", function(self)
+      self:StopMovingOrSizing()
+      local p, _, rp, x, y = self:GetPoint(1)
+      env.saved.btnPos = { p, rp, x, y }
+    end)
+    btn:SetScript("OnClick", function() env.showExport() end)
+    btn:Hide()
+  end
+  placeButton()
+  btn:Show()
+end
+
+local CLOSE_EVENTS = { TRADE_SKILL_CLOSE = true, CRAFT_CLOSE = true }
+local OPEN_EVENTS = { TRADE_SKILL_SHOW = true, CRAFT_SHOW = true, TRADE_SKILL_LIST_UPDATE = true, TRADE_SKILL_DATA_SOURCE_CHANGED = true, CRAFT_UPDATE = true }
+
+function env.onEvent(event)
+  if CLOSE_EVENTS[event] then
+    C_Timer.After(0.2, function()
+      if btn and not findHost() and not (box and box:IsShown()) then btn:Hide() end
+    end)
+    return
+  end
   C_Timer.After(0.5, function()
-    env.addButtons()
+    if OPEN_EVENTS[event] then env.addButtons() end
     env.scan()
   end)
 end

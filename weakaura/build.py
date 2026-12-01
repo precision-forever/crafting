@@ -290,7 +290,7 @@ def decode_for_print(text):
 def aura():
     init = open(os.path.join(HERE, "init.lua")).read()
     trigger = open(os.path.join(HERE, "trigger.lua")).read()
-    events = "PLAYER_ENTERING_WORLD TRADE_SKILL_SHOW TRADE_SKILL_LIST_UPDATE TRADE_SKILL_DATA_SOURCE_CHANGED CRAFT_SHOW CRAFT_UPDATE"
+    events = "PLAYER_ENTERING_WORLD TRADE_SKILL_SHOW TRADE_SKILL_LIST_UPDATE TRADE_SKILL_DATA_SOURCE_CHANGED CRAFT_SHOW CRAFT_UPDATE TRADE_SKILL_CLOSE CRAFT_CLOSE"
     anim = {"type": "none", "duration_type": "seconds", "easeType": "none", "easeStrength": 3}
     data = {
         "id": "Precision Crafting Export",
