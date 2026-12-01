@@ -19,7 +19,10 @@ const state = {
   prof: "all",
   query: "",
   openForm: null,      // item key whose "add me" form is open
+  limit: 60,           // cards shown so far; more load on scroll
 };
+
+const PAGE = 60;
 
 const $ = (sel) => document.querySelector(sel);
 const keyOf = (type, id) => `${type === "spell" ? "spell" : "item"}:${id}`;
@@ -162,6 +165,21 @@ function buildProfessions() {
   return profs;
 }
 
+/* ---------- Load more on scroll ---------- */
+let moreObserver;
+function observeMore(node) {
+  if (!("IntersectionObserver" in window)) { state.limit = Infinity; return; }
+  moreObserver?.disconnect();
+  moreObserver = new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) {
+      moreObserver.disconnect();
+      state.limit += PAGE;
+      renderItems();
+    }
+  }, { rootMargin: "600px" });
+  moreObserver.observe(node);
+}
+
 /* ---------- Rendering ---------- */
 let profsCache = [];
 
@@ -212,26 +230,33 @@ function renderItems() {
   const q = norm(state.query.trim());
 
   const profs = state.prof === "all" ? profsCache : profsCache.filter((p) => p.id === state.prof);
-  let shown = 0, withCrafters = 0;
+  let shown = 0, withCrafters = 0, drawn = 0;
   const names = new Set();
 
   for (const prof of profs) {
-    const cards = [];
     const items = [...prof.items].sort((a, b) => a.skill - b.skill || a.name.localeCompare(b.name));
+    let titled = false;
     for (const item of items) {
       const m = matches(item, q);
       if (!m.show) continue;
-      cards.push(card(item, prof, m.crafterHits));
       shown++;
       if (item.crafters.length) withCrafters++;
       item.crafters.forEach((c) => names.add(c.toLowerCase()));
-    }
-    if (cards.length) {
-      if (state.prof === "all") {
+      // Only build the first `limit` cards; the rest load as you scroll
+      if (drawn >= state.limit) continue;
+      if (!titled && state.prof === "all") {
         wrap.append(el("h3", { class: "group-title" }, el("img", { src: ICON_URL(prof.icon), alt: "" }), prof.name));
+        titled = true;
       }
-      wrap.append(...cards);
+      wrap.append(card(item, prof, m.crafterHits));
+      drawn++;
     }
+  }
+
+  if (drawn < shown) {
+    const more = el("div", { class: "load-more" }, `Showing ${drawn} of ${shown}. Scroll for more`);
+    wrap.append(more);
+    observeMore(more);
   }
 
   $("#view-title").textContent = state.prof === "all"
@@ -260,7 +285,7 @@ function renderItems() {
   refreshTooltips();
 
   const input = wrap.querySelector(".add-form input");
-  if (input) input.focus();
+  if (input && document.activeElement !== input && !input.dataset.focused) { input.dataset.focused = "1"; input.focus({ preventScroll: true }); }
 }
 
 function card(item, prof, crafterHits) {
@@ -342,6 +367,7 @@ function card(item, prof, crafterHits) {
 }
 
 function update() {
+  state.limit = PAGE;
   render();
   const params = new URLSearchParams();
   if (state.prof !== "all") params.set("p", state.prof);

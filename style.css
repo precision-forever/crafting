@@ -523,6 +523,14 @@ h1 {
   cursor: pointer;
 }
 
+.load-more {
+  grid-column: 1 / -1;
+  padding: 24px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .empty, .load-error {
   text-align: center;
   color: var(--muted);
