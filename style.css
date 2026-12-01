@@ -905,3 +905,5 @@ body { padding-bottom: 44px; }
 @media (max-width: 620px) { .export-options { grid-template-columns: 1fr; } }
 
 .field-note { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.export-opt-wide { grid-column: 1 / -1; }
+.muted-inline { margin-left: 6px; font-weight: 400; font-size: 11px; color: var(--muted); }
