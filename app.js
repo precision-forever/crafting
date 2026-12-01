@@ -19,7 +19,8 @@ const state = {
   prof: "all",
   query: "",
   openForm: null,      // item key whose "add me" form is open
-  limit: 60,           // cards shown so far; more load on scroll
+  limit: 100,          // rows shown so far; more load on scroll
+  sort: "skill",       // skill | skill-desc | name | rarity | crafters
   group: null,         // subgroup inside the selected profession
   open: true,          // whether the selected profession's submenu is open
 };
@@ -34,7 +35,7 @@ const GROUP_ORDER = ["Weapons", "2H Weapons", "Guns", "Shields", "Head", "Goggle
   "Campsite", "Other"];
 const groupRank = (g) => { const i = GROUP_ORDER.indexOf(g); return i < 0 ? GROUP_ORDER.length - 2 : i; };
 
-const PAGE = 60;
+const PAGE = 100;
 
 const $ = (sel) => document.querySelector(sel);
 const keyOf = (type, id) => `${type === "spell" ? "spell" : "item"}:${id}`;
@@ -194,6 +195,16 @@ function buildProfessions() {
   return profs;
 }
 
+/* ---------- Sorting ---------- */
+const byName = (a, b) => a.name.localeCompare(b.name);
+const SORTS = {
+  "skill": (a, b) => a.skill - b.skill || byName(a, b),
+  "skill-desc": (a, b) => b.skill - a.skill || byName(a, b),
+  "name": byName,
+  "rarity": (a, b) => (b.quality ?? 1) - (a.quality ?? 1) || b.skill - a.skill || byName(a, b),
+  "crafters": (a, b) => b.crafters.length - a.crafters.length || a.skill - b.skill || byName(a, b),
+};
+
 /* ---------- Load more on scroll ---------- */
 let moreObserver;
 function observeMore(node) {
@@ -288,7 +299,7 @@ function renderItems() {
   const names = new Set();
 
   for (const prof of profs) {
-    const items = [...prof.items].sort((a, b) => a.skill - b.skill || a.name.localeCompare(b.name));
+    const items = [...prof.items].sort(SORTS[state.sort] || SORTS.skill);
     let titled = false;
     for (const item of items) {
       if (state.group && state.prof !== "all" && item.group !== state.group) continue;
@@ -303,6 +314,7 @@ function renderItems() {
         wrap.append(el("h3", { class: "group-title" }, el("img", { src: ICON_URL(prof.icon), alt: "" }), prof.name));
         titled = true;
       }
+      if (drawn === 0) wrap.append(listHeader());
       wrap.append(card(item, prof, m.crafterHits));
       drawn++;
     }
@@ -347,13 +359,23 @@ function renderItems() {
   if (input && document.activeElement !== input && !input.dataset.focused) { input.dataset.focused = "1"; input.focus({ preventScroll: true }); }
 }
 
+function listHeader() {
+  return el("div", { class: "row row-head", "aria-hidden": "true" },
+    el("div", { class: "c-name" }, "Item"),
+    el("div", { class: "c-skill" }, "Skill"),
+    el("div", { class: "c-meta" }, "Source · Reputation"),
+    el("div", { class: "c-crafters" }, "Crafters"),
+    el("div", { class: "c-act" }),
+  );
+}
+
 function card(item, prof, crafterHits) {
   const k = keyOf(item.type, item.id);
   const editable = !!API_URL;
 
   const addingNames = (item.adding || []).filter((n) => !item.crafters.some((c) => sameName(c, n)));
   const crafters = !state.rowsLoaded
-    ? el("p", { class: "crafters-loading" }, el("span", { class: "chip-spin" }), "Loading crafters…")
+    ? el("span", { class: "crafters-loading", title: "Loading crafters" }, el("span", { class: "chip-spin" }))
     : item.crafters.length || addingNames.length
     ? el("div", { class: "crafters" },
         [...item.crafters].sort((a, b) => a.localeCompare(b)).map((name) =>
@@ -379,15 +401,13 @@ function card(item, prof, crafterHits) {
             el("span", { class: "chip-name" }, name),
             el("span", { class: "chip-spin", role: "status", "aria-label": `Saving ${name}` }),
           )))
-    : el("p", { class: "none" }, "No crafters yet. Be the first!");
+    : el("span", { class: "none" }, "None yet");
 
-  let foot;
-  if (!editable) {
-    foot = null;
-  } else if (state.openForm === k) {
+  let action = null;
+  if (editable && state.openForm === k) {
     const input = el("input", {
       type: "text",
-      placeholder: "Character name",
+      placeholder: "Character",
       maxlength: "24",
       autocomplete: "off",
       "aria-label": "Character name",
@@ -402,36 +422,32 @@ function card(item, prof, crafterHits) {
       if (item.crafters.some((c) => sameName(c, n))) { toast(`${n} is already on ${item.name}`); render(); return; }
       addCrafter(item, prof.name, n);
     };
-    foot = el("form", { class: "card-foot add-form", onsubmit: submit },
+    action = el("form", { class: "add-form", onsubmit: submit },
       input,
       el("button", { class: "btn btn-gold", type: "submit" }, "Add"),
-      el("button", { class: "btn btn-ghost", type: "button", onclick: () => { state.openForm = null; render(); } }, "Cancel"),
+      el("button", { class: "btn btn-ghost btn-icon", type: "button", title: "Cancel", "aria-label": "Cancel", onclick: () => { state.openForm = null; render(); } }, "×"),
     );
     input.addEventListener("keydown", (e) => { if (e.key === "Escape") { state.openForm = null; render(); } });
-  } else {
-    foot = el("div", { class: "card-foot" },
-      el("button", {
-        class: "btn btn-gold",
-        type: "button",
-        onclick: () => { state.openForm = k; render(); },
-      }, "+ I can craft this"),
-    );
+  } else if (editable) {
+    action = el("button", {
+      class: "btn btn-gold",
+      type: "button",
+      onclick: () => { state.openForm = k; render(); },
+    }, "+ I can craft");
   }
 
-  return el("article", { class: "card" },
-    el("div", { class: "card-head" },
+  return el("article", { class: "row" + (state.openForm === k ? " editing" : "") },
+    el("div", { class: "c-name" },
       el("a", { class: `item-link q${item.quality ?? 1}`, href: wowheadUrl(item), target: "_blank", rel: "noopener" }, item.name),
       item.type === "spell" ? el("span", { class: "tag" }, "Enchant") : null,
     ),
-    el("div", { class: "meta" },
-      el("p", { class: "meta-line" },
-        item.skill ? el("span", { class: "skill" }, item.skill) : null,
-        el("span", { class: "meta-label" }, "Source: "),
-        item.source || "Unknown"),
-      item.rep ? el("p", { class: "meta-line rep" }, el("span", { class: "meta-label" }, "Reputation: "), item.rep) : null,
+    el("div", { class: "c-skill", title: "Skill needed" }, item.skill || ""),
+    el("div", { class: "c-meta" },
+      el("span", { class: "src" }, item.source || "Unknown source"),
+      item.rep ? el("span", { class: "rep" }, item.rep) : null,
     ),
-    crafters,
-    foot,
+    el("div", { class: "c-crafters" }, crafters),
+    el("div", { class: "c-act" }, action),
   );
 }
 
@@ -441,6 +457,7 @@ function update() {
   const params = new URLSearchParams();
   if (state.prof !== "all") params.set("p", state.prof);
   if (state.group && state.prof !== "all") params.set("g", state.group);
+  if (state.sort !== "skill") params.set("s", state.sort);
   if (state.query.trim()) params.set("q", state.query.trim());
   const qs = params.toString();
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
@@ -489,6 +506,9 @@ async function init() {
   const params = new URLSearchParams(location.search);
   state.prof = params.get("p") || "all";
   state.group = params.get("g") || null;
+  state.sort = SORTS[params.get("s")] ? params.get("s") : "skill";
+  $("#sort").value = state.sort;
+  $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; update(); });
   state.query = params.get("q") || "";
   $("#search").value = state.query;
 
