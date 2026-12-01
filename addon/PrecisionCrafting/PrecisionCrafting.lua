@@ -14,6 +14,46 @@ local function msg(text)
 end
 
 -- Name of the profession currently shown in the profession window
+-- Is the open profession window someone else's (linked, guild or NPC)?
+local function viewingOther()
+  local C = C_TradeSkillUI
+  if C then
+    for _, f in ipairs({ "IsTradeSkillLinked", "IsTradeSkillGuild", "IsTradeSkillGuildMember", "IsNPCCrafting" }) do
+      if C[f] and C[f]() then return true end
+    end
+  end
+  if IsTradeSkillLinked and IsTradeSkillLinked() then return true end
+  return false
+end
+
+-- Names of the professions this character has, or nil if the client can't tell us
+local function knownProfessions()
+  local set, any = {}, false
+  if GetProfessions and GetProfessionInfo then
+    for _, idx in pairs({ GetProfessions() }) do
+      local name = idx and GetProfessionInfo(idx)
+      if name then set[name] = true; any = true end
+    end
+  end
+  if not any and GetNumSkillLines and GetSkillLineInfo then
+    for i = 1, GetNumSkillLines() do
+      local name, header = GetSkillLineInfo(i)
+      if name and not header then set[name] = true; any = true end
+    end
+  end
+  return any and set or nil
+end
+
+-- Drop saved professions this character doesn't have (e.g. from an older
+-- version that saved a linked window)
+local function pruneSaved()
+  local known = knownProfessions()
+  if not known then return end
+  for prof in pairs(PrecisionCraftingDB) do
+    if not known[prof] then PrecisionCraftingDB[prof] = nil end
+  end
+end
+
 local function currentProfession()
   if C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo then
     local info = C_TradeSkillUI.GetBaseProfessionInfo()
@@ -80,8 +120,12 @@ local function scanClassic()
 end
 
 local function scan()
+  pruneSaved()
+  if viewingOther() then return end
   local prof = currentProfession()
   if not prof then return end
+  local known = knownProfessions()
+  if known and not known[prof] then return end
   local recipes = scanModern() or scanClassic()
   if not recipes or #recipes == 0 then return end
   PrecisionCraftingDB[prof] = recipes
