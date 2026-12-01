@@ -8,13 +8,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=19">
 
   <!-- Wowhead tooltips: in-game style item/spell tooltips on hover -->
   <script>const whTooltips = { colorLinks: false, iconizeLinks: true, renameLinks: false, iconSize: "small" };</script>
   <script src="https://wow.zamimg.com/js/tooltips.js" defer></script>
 </head>
 <body>
+  <div class="topbar">
+    <div class="search search-big">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 3.9 10.6l4.7 4.7 1.4-1.4-4.7-4.7A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
+      <input id="search" type="search" placeholder="Search items, crafters, sources or factions…" autocomplete="off">
+      <kbd>/</kbd>
+    </div>
+  </div>
   <div class="layout">
     <nav class="profs" id="profs" aria-label="Professions"></nav>
 
@@ -25,11 +32,6 @@
           <p class="muted" id="view-stats"></p>
         </div>
         <div class="toolbar-actions">
-          <div class="search">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 3.9 10.6l4.7 4.7 1.4-1.4-4.7-4.7A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
-            <input id="search" type="search" placeholder="Search items or crafters…" autocomplete="off">
-            <kbd>/</kbd>
-          </div>
           <label class="sort">
             <span>Sort</span>
             <select id="sort" aria-label="Sort items">
@@ -78,8 +80,22 @@
     </form>
   </dialog>
 
+  <dialog id="officer" class="dialog">
+    <form method="dialog">
+      <h3>Officer password</h3>
+      <p class="muted">Only officers can change the Frequently Requested list. Your browser remembers the password after this.</p>
+      <label>Password
+        <input type="password" required autocomplete="current-password">
+      </label>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" type="button" data-close>Cancel</button>
+        <button class="btn btn-gold" type="submit">Continue</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>

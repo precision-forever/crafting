@@ -16,7 +16,7 @@ const state = {
   rows: [],            // from the Sheet: {type,id,name,profession,character}
   rowsLoaded: false,
   rowsError: false,
-  prof: "all",
+  prof: "featured",    // "featured" (Frequently Requested), "all", or a profession id
   query: "",
   openForm: null,      // item key whose "add me" form is open
   limit: 100,          // rows shown so far; more load on scroll
@@ -37,6 +37,11 @@ const GROUP_ORDER = ["Weapons", "2H Weapons", "Guns", "Shields", "Head", "Goggle
 const groupRank = (g) => { const i = GROUP_ORDER.indexOf(g); return i < 0 ? GROUP_ORDER.length - 2 : i; };
 
 const PAGE = 100;
+const FR = "Frequently Requested";
+const isMulti = () => state.prof === "all" || state.prof === "featured";
+const featured = new Set();      // "item:123" keys from the Sheet
+const featuring = new Set();     // keys waiting on Google
+const OFFICER_KEY = "precision-crafting:officer";
 
 const $ = (sel) => document.querySelector(sel);
 const keyOf = (type, id) => `${type === "spell" ? "spell" : "item"}:${id}`;
@@ -98,6 +103,50 @@ function toast(msg, { undo, error } = {}) {
 function hideToast() { const t = $("#toast"); if (t) t.className = "toast"; }
 
 /* ---------- API ---------- */
+function setFeatured(list) {
+  if (!Array.isArray(list)) return;
+  featured.clear();
+  list.forEach((k) => featured.add(k));
+}
+
+/* ---------- Frequently Requested (officers only) ---------- */
+function officerPw() { try { return localStorage.getItem(OFFICER_KEY) || ""; } catch { return ""; } }
+function setOfficerPw(v) { try { v ? localStorage.setItem(OFFICER_KEY, v) : localStorage.removeItem(OFFICER_KEY); } catch { /* ignore */ } }
+
+function askOfficerPw() {
+  return new Promise((resolve) => {
+    const dlg = $("#officer");
+    const input = dlg.querySelector("input");
+    input.value = "";
+    const done = (v) => { dlg.close(); resolve(v); };
+    dlg.querySelector("form").onsubmit = (e) => { e.preventDefault(); done(input.value.trim()); };
+    dlg.querySelector("[data-close]").onclick = () => done("");
+    dlg.oncancel = () => resolve("");
+    dlg.showModal();
+    input.focus();
+  });
+}
+
+async function toggleFeatured(item) {
+  const k = keyOf(item.type, item.id);
+  if (featuring.has(k)) return;
+  let pw = officerPw();
+  if (!pw) { pw = await askOfficerPw(); if (!pw) return; }
+  const on = !featured.has(k);
+  featuring.add(k);
+  renderItems();
+  try {
+    await send({ action: on ? "feature" : "unfeature", type: item.type, id: item.id, password: pw });
+    setOfficerPw(pw);
+    toast(on ? `Added ${item.name} to ${FR}` : `Removed ${item.name} from ${FR}`);
+  } catch (e) {
+    if (/password/i.test(e.message)) setOfficerPw("");
+    toast(e.message || "Couldn't save. Try again.", { error: true });
+  }
+  featuring.delete(k);
+  render();
+}
+
 async function loadRows() {
   if (!API_URL) { state.rowsLoaded = true; return; }
   try {
@@ -105,6 +154,7 @@ async function loadRows() {
     const data = await res.json();
     if (!data.ok) throw new Error(data.error);
     state.rows = data.rows;
+    setFeatured(data.featured);
     state.rowsError = false;
   } catch {
     state.rowsError = true;
@@ -119,6 +169,7 @@ async function send(body) {
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || "Something went wrong.");
   state.rows = data.rows;
+  setFeatured(data.featured);
   return data;
 }
 
@@ -234,7 +285,9 @@ function renderProfs() {
   const nav = $("#profs");
   nav.replaceChildren();
   const total = profsCache.reduce((n, p) => n + p.items.length, 0);
-  nav.append(profButton("all", "All professions", null, total));
+  const fr = profsCache.reduce((n, p) => n + p.items.filter((it) => featured.has(keyOf(it.type, it.id))).length, 0);
+  nav.append(profButton("featured", FR, null, state.rowsLoaded ? fr : "…", "★"));
+  nav.append(profButton("all", "All professions", null, total, "◆"));
   for (const p of profsCache) {
     nav.append(profButton(p.id, p.name, p.icon, p.items.length));
     if (state.prof === p.id && state.open) nav.append(subnav(p));
@@ -263,8 +316,8 @@ function subnav(prof) {
   );
 }
 
-function profButton(id, name, icon, count) {
-  const isProf = id !== "all";
+function profButton(id, name, icon, count, glyph = "★") {
+  const isProf = id !== "all" && id !== "featured";
   return el("button", {
     class: "prof-btn" + (state.prof === id ? " active" : "") + (isProf && state.prof === id && state.open ? " open" : ""),
     type: "button",
@@ -275,7 +328,7 @@ function profButton(id, name, icon, count) {
       state.prof = id; state.group = null; state.open = true; state.openForm = null; update();
     },
   },
-    icon ? el("img", { src: ICON_URL(icon), alt: "", loading: "lazy" }) : el("span", { class: "all-icon" }, "★"),
+    icon ? el("img", { src: ICON_URL(icon), alt: "", loading: "lazy" }) : el("span", { class: "all-icon" + (id === "featured" ? " fr-icon" : "") }, glyph),
     el("span", { class: "name" }, name),
     el("span", { class: "count" }, count),
     isProf ? el("span", { class: "caret", "aria-hidden": "true" }, "▸") : null,
@@ -295,7 +348,7 @@ function renderItems() {
   wrap.replaceChildren();
   const q = norm(state.query.trim());
 
-  const profs = state.prof === "all" ? profsCache : profsCache.filter((p) => p.id === state.prof);
+  const profs = isMulti() ? profsCache : profsCache.filter((p) => p.id === state.prof);
   let shown = 0, withCrafters = 0, drawn = 0;
   const names = new Set();
 
@@ -303,7 +356,8 @@ function renderItems() {
     const items = [...prof.items].sort(SORTS[state.sort] || SORTS["skill-desc"]);
     let titled = false;
     for (const item of items) {
-      if (state.group && state.prof !== "all" && item.group !== state.group) continue;
+      if (state.prof === "featured" && !featured.has(keyOf(item.type, item.id))) continue;
+      if (state.group && !isMulti() && item.group !== state.group) continue;
       const m = matches(item, q);
       if (!m.show) continue;
       shown++;
@@ -311,7 +365,7 @@ function renderItems() {
       item.crafters.forEach((c) => names.add(c.toLowerCase()));
       // Only build the first `limit` cards; the rest load as you scroll
       if (drawn >= state.limit) continue;
-      if (!titled && state.prof === "all") {
+      if (!titled && isMulti()) {
         wrap.append(el("h3", { class: "group-title" }, el("img", { src: ICON_URL(prof.icon), alt: "" }), prof.name));
         titled = true;
       }
@@ -328,7 +382,7 @@ function renderItems() {
   }
 
   const profName = profsCache.find((p) => p.id === state.prof)?.name;
-  $("#view-title").textContent = state.prof === "all" ? "All professions"
+  $("#view-title").textContent = state.prof === "featured" ? FR : state.prof === "all" ? "All professions"
     : state.group ? `${profName} · ${state.group}` : profName;
 
   let stats = `${shown} item${shown === 1 ? "" : "s"}`;
@@ -340,7 +394,11 @@ function renderItems() {
     statsEl.append(el("span", { class: "loading-pill" }, el("span", { class: "chip-spin" }), "Loading crafters…"));
   }
 
-  $("#empty").hidden = shown > 0;
+  const empty = $("#empty");
+  empty.textContent = state.prof === "featured" && !state.query.trim()
+    ? (state.rowsLoaded ? `Nothing here yet. Officers can click the ☆ next to any item to add it to ${FR}.` : "Loading…")
+    : "Nothing matches that search.";
+  empty.hidden = shown > 0;
 
   const af = $("#active-filter");
   if (state.query.trim()) {
@@ -358,6 +416,21 @@ function renderItems() {
 
   const input = wrap.querySelector(".add-form input");
   if (input && document.activeElement !== input && !input.dataset.focused) { input.dataset.focused = "1"; input.focus({ preventScroll: true }); }
+}
+
+function starButton(item) {
+  if (!API_URL) return null;
+  const k = keyOf(item.type, item.id);
+  if (featuring.has(k)) return el("span", { class: "star-spin chip-spin", role: "status", "aria-label": "Saving" });
+  const on = featured.has(k);
+  return el("button", {
+    class: "star" + (on ? " on" : ""),
+    type: "button",
+    title: on ? `In ${FR} (officers can remove)` : `Add to ${FR} (officers only)`,
+    "aria-label": on ? `Remove ${item.name} from ${FR}` : `Add ${item.name} to ${FR}`,
+    "aria-pressed": on ? "true" : "false",
+    onclick: () => toggleFeatured(item),
+  }, on ? "★" : "☆");
 }
 
 function listHeader() {
@@ -439,6 +512,7 @@ function card(item, prof, crafterHits) {
 
   return el("article", { class: "row" + (state.openForm === k ? " editing" : "") },
     el("div", { class: "c-name" },
+      starButton(item),
       el("a", { class: `item-link q${item.quality ?? 1}`, href: wowheadUrl(item), target: "_blank", rel: "noopener" }, item.name),
       item.type === "spell" ? el("span", { class: "tag" }, "Enchant") : null,
     ),
@@ -456,8 +530,8 @@ function update() {
   state.limit = PAGE;
   render();
   const params = new URLSearchParams();
-  if (state.prof !== "all") params.set("p", state.prof);
-  if (state.group && state.prof !== "all") params.set("g", state.group);
+  if (state.prof !== "featured") params.set("p", state.prof);
+  if (state.group && !isMulti()) params.set("g", state.group);
   if (state.sort !== "skill-desc") params.set("s", state.sort);
   if (state.query.trim()) params.set("q", state.query.trim());
   const qs = params.toString();
@@ -503,9 +577,16 @@ function setupAddItem() {
 }
 
 /* ---------- Init ---------- */
+function syncTopbar() {
+  const bar = document.querySelector(".topbar");
+  if (bar) document.documentElement.style.setProperty("--topbar-h", bar.offsetHeight + "px");
+}
+
 async function init() {
+  syncTopbar();
+  window.addEventListener("resize", syncTopbar);
   const params = new URLSearchParams(location.search);
-  state.prof = params.get("p") || "all";
+  state.prof = params.get("p") || "featured";
   state.group = params.get("g") || null;
   state.sort = SORTS[params.get("s")] ? params.get("s") : "skill-desc";
   $("#sort").value = state.sort;
@@ -523,7 +604,7 @@ async function init() {
     return;
   }
 
-  if (state.prof !== "all" && !state.catalog.professions.some((p) => p.id === state.prof)) state.prof = "all";
+  if (!isMulti() && !state.catalog.professions.some((p) => p.id === state.prof)) state.prof = "featured";
 
   let t;
   $("#search").addEventListener("input", (e) => {

@@ -1,20 +1,27 @@
 /**
- * Precision Crafting: backend for the crafters list.
+ * Precision Crafting: backend for the crafters list and Frequently Requested items.
  * Standalone Apps Script project that reads/writes the Google Sheet below.
  * Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
  *
- * GET  -> { ok, rows: [{type, id, name, profession, character}] }
- * POST -> body (text/plain JSON): { action: "add"|"remove", type, id, name, profession, character }
+ * GET  -> { ok, rows: [{type, id, name, profession, character}], featured: ["item:123", "spell:456"] }
+ * POST -> body (text/plain JSON):
+ *   { action: "add"|"remove", type, id, name, profession, character }
+ *   { action: "feature"|"unfeature", type, id, password }   (officers only)
+ *
+ * The officer password lives in the "Settings" tab, cell B1. It is never stored in code.
  */
 
 const SPREADSHEET_ID = '1oEZPzEYAfN8AQWGolJVUfvi812NYzcZFYjJV9Y6WBlk'; // Precision Crafting - Crafters
 const SHEET_NAME = 'Crafters';
 const HEADERS = ['Added', 'Type', 'Item ID', 'Item Name', 'Profession', 'Character'];
-const PROFESSIONS = ['Alchemy', 'Blacksmithing', 'Enchanting', 'Engineering', 'Leatherworking', 'Tailoring', 'Cooking', 'First Aid'];
+const FEATURED_NAME = 'Frequently Requested';
+const FEATURED_HEADERS = ['Added', 'Type', 'Item ID'];
+const SETTINGS_NAME = 'Settings';
+const PROFESSIONS = ['Alchemy', 'Blacksmithing', 'Enchanting', 'Engineering', 'Leatherworking', 'Tailoring', 'Cooking'];
 const MAX_ROWS = 5000;
 
 function doGet() {
-  return json_({ ok: true, rows: readRows_() });
+  return json_({ ok: true, rows: readRows_(), featured: readFeatured_() });
 }
 
 function doPost(e) {
@@ -25,16 +32,31 @@ function doPost(e) {
     return json_({ ok: false, error: 'Bad request.' });
   }
 
+  const type = req.type === 'spell' ? 'spell' : 'item';
+  const id = Number(req.id);
+  if (!Number.isInteger(id) || id < 1 || id > 99999999) return json_({ ok: false, error: 'That item ID looks wrong.' });
+
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
+    if (req.action === 'feature' || req.action === 'unfeature') {
+      const pw = officerPassword_();
+      if (!pw) return json_({ ok: false, error: 'No officer password is set yet. Add one in the Settings tab of the sheet.' });
+      if (String(req.password || '') !== pw) return json_({ ok: false, error: 'Wrong officer password.', badPassword: true });
+      const fs = featuredSheet_();
+      const values = fs.getDataRange().getValues();
+      const rows = [];
+      for (let i = 1; i < values.length; i++) {
+        if (String(values[i][1]) === type && Number(values[i][2]) === id) rows.push(i + 1);
+      }
+      if (req.action === 'unfeature') rows.reverse().forEach((r) => fs.deleteRow(r));
+      else if (!rows.length) fs.appendRow([new Date(), type, id]);
+      return json_({ ok: true, rows: readRows_(), featured: readFeatured_() });
+    }
+
     const sh = sheet_();
     const character = cleanName_(req.character);
     if (!character) return json_({ ok: false, error: 'Character names are letters only, 2 to 24 long.' });
-
-    const type = req.type === 'spell' ? 'spell' : 'item';
-    const id = Number(req.id);
-    if (!Number.isInteger(id) || id < 1 || id > 99999999) return json_({ ok: false, error: 'That item ID looks wrong.' });
 
     const values = sh.getDataRange().getValues();
     const matches = [];
@@ -59,7 +81,7 @@ function doPost(e) {
       return json_({ ok: false, error: 'Unknown action.' });
     }
 
-    return json_({ ok: true, rows: readRows_() });
+    return json_({ ok: true, rows: readRows_(), featured: readFeatured_() });
   } finally {
     lock.releaseLock();
   }
@@ -82,14 +104,43 @@ function readRows_() {
   return rows;
 }
 
+function readFeatured_() {
+  const values = featuredSheet_().getDataRange().getValues();
+  const out = [];
+  for (let i = 1; i < values.length; i++) {
+    if (!values[i][2]) continue;
+    out.push((String(values[i][1]) === 'spell' ? 'spell' : 'item') + ':' + Number(values[i][2]));
+  }
+  return out;
+}
+
 function sheet_() {
+  return tab_(SHEET_NAME, HEADERS);
+}
+
+function featuredSheet_() {
+  return tab_(FEATURED_NAME, FEATURED_HEADERS);
+}
+
+function officerPassword_() {
   const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-  let sh = ss.getSheetByName(SHEET_NAME);
+  let sh = ss.getSheetByName(SETTINGS_NAME);
   if (!sh) {
-    sh = ss.insertSheet(SHEET_NAME);
-    sh.appendRow(HEADERS);
+    sh = ss.insertSheet(SETTINGS_NAME);
+    sh.getRange('A1').setValue('Officer password').setFontWeight('bold');
+    sh.getRange('A2').setValue('Type the password in B1. Officers use it to mark items as Frequently Requested on the site.');
+  }
+  return String(sh.getRange('B1').getValue() || '').trim();
+}
+
+function tab_(name, headers) {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.appendRow(headers);
     sh.setFrozenRows(1);
-    sh.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
+    sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
   }
   return sh;
 }
