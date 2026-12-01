@@ -557,23 +557,6 @@ function setupAddItem() {
     if (current) sel.value = current.name;
     dlg.showModal();
   });
-  // Chat command export (no install). Each line must stay under WoW's 255-character chat limit.
-  const CHAT_CMDS = [
-      "/run local C=C_TradeSkillUI T={}for _,r in next,C.GetAllRecipeIDs()do if C.GetRecipeInfo(r).learned then local i=(C.GetRecipeOutputItemData(r)or{}).itemID T[#T+1]=i and\"i\"..i or\"s\"..r end end P=C.GetBaseProfessionInfo().professionName",
-      "/run local e=CreateFrame(\"EditBox\",nil,UIParent,\"InputBoxTemplate\")e:SetSize(500,30)e:SetPoint(\"CENTER\")e:SetMaxLetters(0)e:SetText(\"PCX1|\"..UnitName(\"player\")..\"|\"..P..\":\"..table.concat(T,\",\"))e:HighlightText()e:SetScript(\"OnEscapePressed\",e.Hide)"
-  ];
-  form.querySelectorAll("[data-copy-cmd]").forEach((b) => {
-    const label = b.textContent;
-    b.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(CHAT_CMDS[b.dataset.copyCmd]);
-        b.textContent = "Copied!";
-      } catch {
-        b.textContent = "Copy failed";
-      }
-      setTimeout(() => { b.textContent = label; }, 2000);
-    });
-  });
   dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
 
   dlg.querySelector("form").addEventListener("submit", (e) => {
@@ -675,6 +658,23 @@ function setupImport() {
       toast("Couldn't copy automatically. Open downloads/PrecisionCrafting.weakaura.txt and copy it from there.", { error: true });
     }
     setTimeout(() => { copyBtn.textContent = "Copy aura"; }, 2000);
+  });
+  // Chat command export (no install). Each line must stay under WoW's 255-character chat limit.
+  const CHAT_CMDS = [
+      "/run local C=C_TradeSkillUI T={}for _,r in next,C.GetAllRecipeIDs()do if C.GetRecipeInfo(r).learned then local i=(C.GetRecipeOutputItemData(r)or{}).itemID T[#T+1]=i and\"i\"..i or\"s\"..r end end P=C.GetBaseProfessionInfo().professionName",
+      "/run local e=CreateFrame(\"EditBox\",nil,UIParent,\"InputBoxTemplate\")e:SetSize(500,30)e:SetPoint(\"CENTER\")e:SetMaxLetters(0)e:SetText(\"PCX1|\"..UnitName(\"player\")..\"|\"..P..\":\"..table.concat(T,\",\"))e:HighlightText()e:SetScript(\"OnEscapePressed\",e.Hide)"
+  ];
+  form.querySelectorAll("[data-copy-cmd]").forEach((b) => {
+    const label = b.textContent;
+    b.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(CHAT_CMDS[b.dataset.copyCmd]);
+        b.textContent = "Copied!";
+      } catch {
+        b.textContent = "Copy failed";
+      }
+      setTimeout(() => { b.textContent = label; }, 2000);
+    });
   });
   dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
   btn.addEventListener("click", () => { area.value = ""; nameInput.value = ""; nameEdited = false; refresh(); dlg.showModal(); area.focus(); });
