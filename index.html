@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WoW Forever Crafters</title>
+  <meta name="description" content="Who can craft what in WoW Forever. Search professions, items and crafters.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Wowhead tooltips: in-game style item/spell tooltips on hover -->
+  <script>const whTooltips = { colorLinks: true, iconizeLinks: true, renameLinks: true, iconSize: "small" };</script>
+  <script src="https://wow.zamimg.com/js/tooltips.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">⚒</span>
+      <div>
+        <h1>Forever Crafters</h1>
+        <p class="sub">Who can craft what in WoW Forever</p>
+      </div>
+    </div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 3.9 10.6l4.7 4.7 1.4-1.4-4.7-4.7A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
+      <input id="search" type="search" placeholder="Search items or crafters…" autocomplete="off">
+      <kbd>/</kbd>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="profs" id="profs" aria-label="Professions"></nav>
+
+    <main>
+      <div class="toolbar">
+        <div>
+          <h2 id="view-title">All professions</h2>
+          <p class="muted" id="view-stats"></p>
+        </div>
+        <div class="toolbar-actions">
+          <label class="toggle">
+            <input type="checkbox" id="only-crafted">
+            <span class="track"><span class="thumb"></span></span>
+            Only items with crafters
+          </label>
+          <a class="btn btn-ghost" id="add-new-item" target="_blank" rel="noopener">+ Add an item</a>
+        </div>
+      </div>
+
+      <div id="active-filter" class="active-filter" hidden></div>
+      <div id="items" class="items"></div>
+      <p id="empty" class="empty" hidden>Nothing matches that search.</p>
+    </main>
+  </div>
+
+  <footer class="foot">
+    Tooltips and item data from <a href="https://www.wowhead.com/forever" target="_blank" rel="noopener">Wowhead</a>.
+    Want your name on an item? Click <b>I can craft this</b>, then submit the form on GitHub.
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

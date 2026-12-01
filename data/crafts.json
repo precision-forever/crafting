@@ -1,0 +1,94 @@
+{
+  "professions": [
+    {
+      "id": "alchemy",
+      "name": "Alchemy",
+      "icon": "trade_alchemy",
+      "items": [
+        { "type": "item", "id": 13510, "name": "Flask of the Titans", "crafters": [] },
+        { "type": "item", "id": 13512, "name": "Flask of Supreme Power", "crafters": [] },
+        { "type": "item", "id": 13452, "name": "Elixir of the Mongoose", "crafters": [] },
+        { "type": "item", "id": 13446, "name": "Major Healing Potion", "crafters": [] },
+        { "type": "item", "id": 13457, "name": "Greater Fire Protection Potion", "crafters": [] },
+        { "type": "item", "id": 5634, "name": "Free Action Potion", "crafters": [] }
+      ]
+    },
+    {
+      "id": "blacksmithing",
+      "name": "Blacksmithing",
+      "icon": "trade_blacksmithing",
+      "items": [
+        { "type": "item", "id": 12784, "name": "Arcanite Reaper", "crafters": [] },
+        { "type": "item", "id": 12790, "name": "Arcanite Champion", "crafters": [] },
+        { "type": "item", "id": 12640, "name": "Lionheart Helm", "crafters": [] },
+        { "type": "item", "id": 12404, "name": "Dense Sharpening Stone", "crafters": [] },
+        { "type": "item", "id": 12643, "name": "Dense Weightstone", "crafters": [] }
+      ]
+    },
+    {
+      "id": "enchanting",
+      "name": "Enchanting",
+      "icon": "trade_engraving",
+      "items": [
+        { "type": "spell", "id": 20034, "name": "Enchant Weapon - Crusader", "crafters": [] },
+        { "type": "spell", "id": 23800, "name": "Enchant Weapon - Agility", "crafters": [] },
+        { "type": "spell", "id": 20025, "name": "Enchant Chest - Greater Stats", "crafters": [] },
+        { "type": "spell", "id": 23802, "name": "Enchant Bracer - Healing", "crafters": [] }
+      ]
+    },
+    {
+      "id": "engineering",
+      "name": "Engineering",
+      "icon": "trade_engineering",
+      "items": [
+        { "type": "item", "id": 16022, "name": "Arcanite Dragonling", "crafters": [] },
+        { "type": "item", "id": 15993, "name": "Thorium Grenade", "crafters": [] },
+        { "type": "item", "id": 10646, "name": "Goblin Sapper Charge", "crafters": [] },
+        { "type": "item", "id": 18641, "name": "Dense Dynamite", "crafters": [] }
+      ]
+    },
+    {
+      "id": "leatherworking",
+      "name": "Leatherworking",
+      "icon": "inv_misc_armorkit_17",
+      "items": [
+        { "type": "item", "id": 15063, "name": "Devilsaur Gauntlets", "crafters": [] },
+        { "type": "item", "id": 15062, "name": "Devilsaur Leggings", "crafters": [] },
+        { "type": "item", "id": 15050, "name": "Black Dragonscale Breastplate", "crafters": [] },
+        { "type": "item", "id": 18251, "name": "Core Armor Kit", "crafters": [] },
+        { "type": "item", "id": 15564, "name": "Rugged Armor Kit", "crafters": [] }
+      ]
+    },
+    {
+      "id": "tailoring",
+      "name": "Tailoring",
+      "icon": "trade_tailoring",
+      "items": [
+        { "type": "item", "id": 14152, "name": "Robe of the Archmage", "crafters": [] },
+        { "type": "item", "id": 14153, "name": "Robe of the Void", "crafters": [] },
+        { "type": "item", "id": 14154, "name": "Truefaith Vestments", "crafters": [] },
+        { "type": "item", "id": 14155, "name": "Mooncloth Bag", "crafters": [] },
+        { "type": "item", "id": 14046, "name": "Runecloth Bag", "crafters": [] }
+      ]
+    },
+    {
+      "id": "cooking",
+      "name": "Cooking",
+      "icon": "inv_misc_food_15",
+      "items": [
+        { "type": "item", "id": 13928, "name": "Grilled Squid", "crafters": [] },
+        { "type": "item", "id": 13931, "name": "Nightfin Soup", "crafters": [] },
+        { "type": "item", "id": 20452, "name": "Smoked Desert Dumplings", "crafters": [] }
+      ]
+    },
+    {
+      "id": "first-aid",
+      "name": "First Aid",
+      "icon": "spell_holy_sealofsacrifice",
+      "items": [
+        { "type": "item", "id": 14530, "name": "Heavy Runecloth Bandage", "crafters": [] },
+        { "type": "item", "id": 19440, "name": "Powerful Anti-Venom", "crafters": [] }
+      ]
+    }
+  ]
+}

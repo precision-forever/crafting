@@ -1,0 +1,59 @@
+name: Add or remove a crafter
+description: Put your character's name on an item you can craft (or take it off).
+title: "Add me: "
+labels: ["crafter-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fill this in and click **Submit new issue**. A bot updates the site within a minute or two and closes this issue.
+
+  - type: dropdown
+    id: action
+    attributes:
+      label: Add or remove
+      options:
+        - Add me
+        - Remove me
+    validations:
+      required: true
+
+  - type: input
+    id: character
+    attributes:
+      label: Character name
+      description: Your in-game character name.
+      placeholder: Soggy
+    validations:
+      required: true
+
+  - type: input
+    id: item
+    attributes:
+      label: Item
+      description: A Wowhead Forever link (item or spell), or just the item ID.
+      placeholder: https://www.wowhead.com/forever/item=13510
+    validations:
+      required: true
+
+  - type: input
+    id: item_name
+    attributes:
+      label: Item name
+      description: Only needed if the item isn't on the site yet.
+      placeholder: Flask of the Titans
+
+  - type: dropdown
+    id: profession
+    attributes:
+      label: Profession
+      description: Only needed if the item isn't on the site yet.
+      options:
+        - Alchemy
+        - Blacksmithing
+        - Enchanting
+        - Engineering
+        - Leatherworking
+        - Tailoring
+        - Cooking
+        - First Aid
