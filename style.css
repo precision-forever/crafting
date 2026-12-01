@@ -440,13 +440,6 @@ h1 {
 
 .chip-name:last-child { padding-right: 10px; }
 
-.chip-name::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #4ade80;
-}
 
 .chip:hover .chip-name, .chip.hit .chip-name { color: var(--gold); }
 
