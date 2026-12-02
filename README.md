@@ -71,5 +71,5 @@ With a profession window open, paste these into chat one at a time (each is unde
 
 ```
 /run local C=C_TradeSkillUI T={}for _,r in next,C.GetAllRecipeIDs()do if C.GetRecipeInfo(r).learned then local i=(C.GetRecipeOutputItemData(r)or{}).itemID T[#T+1]=i and"i"..i or"s"..r end end P=C.GetBaseProfessionInfo().professionName
-/run local e=CreateFrame("EditBox",nil,UIParent,"InputBoxTemplate")e:SetSize(500,30)e:SetPoint("CENTER")e:SetMaxLetters(0)e:SetText("PCX1|"..UnitName("player").."|"..P..":"..table.concat(T,","))e:HighlightText()e:SetScript("OnEscapePressed",e.Hide)
+/run local e=CreateFrame("EditBox",nil,UIParent,"InputBoxTemplate")e:SetSize(500,200)e:SetPoint("CENTER")e:SetMultiLine(1)e:SetMaxLetters(0)e:SetText("PCX1|"..UnitName("player").."|"..P..":"..table.concat(T,","))e:SetScript("OnEscapePressed",e.Hide)
 ```
