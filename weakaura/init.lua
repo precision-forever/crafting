@@ -134,8 +134,16 @@ function env.scan()
   end
 end
 
+-- Forever names are first and last: the last name comes back as the second value
+local function playerName()
+  local first, last = UnitFullName("player")
+  first = first or UnitName("player")
+  if last and last ~= "" then return first .. " " .. last end
+  return first
+end
+
 local function exportLine()
-  local parts = { "PCX1", UnitName("player") }
+  local parts = { "PCX1", playerName() }
   local names = {}
   for prof in pairs(db) do names[#names + 1] = prof end
   table.sort(names)

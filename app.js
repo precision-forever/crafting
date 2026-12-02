@@ -614,9 +614,11 @@ function parseImport(text) {
     const tokens = chunk.slice(i + 1).split(",").filter(Boolean);
     let matched = 0;
     for (const t of tokens) {
-      const m = t.match(/^([is])(\d+)$/);
+      // i<itemID> / s<spellID>, or from the chat commands: <itemID> / -<spellID>
+      const m = t.match(/^([is])(\d+)$/) || t.match(/^(-?)(\d+)$/);
       if (!m) continue;
-      const hit = index.get(keyOf(m[1] === "s" ? "spell" : "item", +m[2]));
+      const isSpell = m[1] === "s" || m[1] === "-";
+      const hit = index.get(keyOf(isSpell ? "spell" : "item", +m[2]));
       if (!hit || !prof) continue;
       matched++;
       items.push({ type: hit.it.type || "item", id: hit.it.id, name: hit.it.name, profession: prof.name });
@@ -674,8 +676,8 @@ function setupImport() {
   });
   // Chat command export (no install). Each line must stay under WoW's 255-character chat limit.
   const CHAT_CMDS = [
-      "/run local C=C_TradeSkillUI T={}for _,r in next,C.GetAllRecipeIDs()do if C.GetRecipeInfo(r).learned then local i=(C.GetRecipeOutputItemData(r)or{}).itemID T[#T+1]=i and\"i\"..i or\"s\"..r end end P=C.GetBaseProfessionInfo().professionName",
-      "/run local e=CreateFrame(\"EditBox\",nil,UIParent,\"InputBoxTemplate\")e:SetSize(500,200)e:SetPoint(\"CENTER\")e:SetMultiLine(1)e:SetMaxLetters(0)e:SetText(\"PCX1|\"..UnitName(\"player\")..\"|\"..P..\":\"..table.concat(T,\",\"))e:SetScript(\"OnEscapePressed\",e.Hide)"
+      "/run local C=C_TradeSkillUI T={}for _,r in next,C.GetAllRecipeIDs()do if C.GetRecipeInfo(r).learned then T[#T+1]=(C.GetRecipeOutputItemData(r)or{}).itemID or-r end end P=C.GetBaseProfessionInfo().professionName N=strjoin(\" \",UnitFullName(\"player\"))",
+      "/run local e=CreateFrame(\"EditBox\",nil,UIParent,\"InputBoxTemplate\")e:SetSize(500,200)e:SetPoint(\"CENTER\")e:SetMultiLine(1)e:SetMaxLetters(0)e:SetText(\"PCX1|\"..N..\"|\"..P..\":\"..table.concat(T,\",\"))e:SetScript(\"OnEscapePressed\",e.Hide)"
   ];
   form.querySelectorAll("[data-copy-cmd]").forEach((b) => {
     const label = b.textContent;

@@ -132,8 +132,16 @@ local function scan()
   return prof, #recipes
 end
 
+-- Forever names are first and last: the last name comes back as the second value
+local function playerName()
+  local first, last = UnitFullName("player")
+  first = first or UnitName("player")
+  if last and last ~= "" then return first .. " " .. last end
+  return first
+end
+
 local function exportLine()
-  local parts = { "PCX1", UnitName("player") }
+  local parts = { "PCX1", playerName() }
   local profs = {}
   for prof in pairs(PrecisionCraftingDB) do profs[#profs + 1] = prof end
   table.sort(profs)
