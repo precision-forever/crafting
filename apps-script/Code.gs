@@ -13,6 +13,9 @@
  *     recipes in those professions that are not in the import.
  *
  * The officer password lives in the "Settings" tab, cell B1. It is never stored in code.
+ *
+ * Excluded tab: characters listed in column A (first and last name) are left out of every
+ * response, so they never reach the site, and can't add names. Their rows stay in the sheet.
  */
 
 const SPREADSHEET_ID = '1oEZPzEYAfN8AQWGolJVUfvi812NYzcZFYjJV9Y6WBlk'; // Precision Crafting - Crafters
@@ -21,6 +24,8 @@ const HEADERS = ['Added', 'Type', 'Item ID', 'Item Name', 'Profession', 'Charact
 const FEATURED_NAME = 'Frequently Requested';
 const FEATURED_HEADERS = ['Added', 'Type', 'Item ID'];
 const SETTINGS_NAME = 'Settings';
+const EXCLUDED_NAME = 'Excluded';
+const EXCLUDED_MESSAGE = "That character can't be added here. Ask an officer.";
 const PROFESSIONS = ['Alchemy', 'Blacksmithing', 'Enchanting', 'Engineering', 'Leatherworking', 'Tailoring', 'Cooking'];
 const MAX_ROWS = 50000;
 const NAME_RULE = "Enter the character's first and last name (letters only, up to 50 characters).";
@@ -77,6 +82,7 @@ function doPost(e) {
     if (req.action === 'remove') {
       matches.reverse().forEach((row) => sh.deleteRow(row));
     } else if (req.action === 'add') {
+      if (excluded_().has(character.toLowerCase())) return json_({ ok: false, error: EXCLUDED_MESSAGE });
       if (!matches.length) {
         if (values.length > MAX_ROWS) return json_({ ok: false, error: 'The list is full. Ask an officer to tidy it up.' });
         const profession = PROFESSIONS.find((p) => p.toLowerCase() === String(req.profession || '').toLowerCase());
@@ -97,6 +103,7 @@ function doPost(e) {
 function bulk_(req) {
   const character = cleanName_(req.character);
   if (!character) return json_({ ok: false, error: NAME_RULE });
+  if (excluded_().has(character.toLowerCase())) return json_({ ok: false, error: EXCLUDED_MESSAGE });
   const items = Array.isArray(req.items) ? req.items.slice(0, 2000) : [];
   const replace = (Array.isArray(req.replaceProfessions) ? req.replaceProfessions : [])
     .map((p) => PROFESSIONS.find((x) => x.toLowerCase() === String(p).toLowerCase())).filter(Boolean);
@@ -142,10 +149,12 @@ function bulk_(req) {
 
 function readRows_() {
   const values = sheet_().getDataRange().getValues();
+  const hidden = excluded_();
   const rows = [];
   for (let i = 1; i < values.length; i++) {
     const r = values[i];
     if (!r[2] || !r[5]) continue;
+    if (hidden.has(String(r[5]).trim().replace(/\s+/g, ' ').toLowerCase())) continue;
     rows.push({
       type: String(r[1]) === 'spell' ? 'spell' : 'item',
       id: Number(r[2]),
@@ -184,6 +193,25 @@ function officerPassword_() {
     sh.getRange('A2').setValue('Type the password in B1. Officers use it to mark items as Frequently Requested on the site.');
   }
   return String(sh.getRange('B1').getValue() || '').trim();
+}
+
+// Lowercase names from column A of the Excluded tab
+function excluded_() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let sh = ss.getSheetByName(EXCLUDED_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(EXCLUDED_NAME);
+    sh.appendRow(['Character', 'Note']);
+    sh.setFrozenRows(1);
+    sh.getRange('A1:B1').setFontWeight('bold');
+    sh.getRange('D1').setValue("Put a character's first and last name in column A to hide them on the site. Their names stay in the Crafters tab, so deleting the row here brings them back. Column B is for your own notes.");
+  }
+  const out = new Set();
+  sh.getDataRange().getValues().slice(1).forEach(function (r) {
+    const n = String(r[0] || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    if (n) out.add(n);
+  });
+  return out;
 }
 
 function lastSync_() {
