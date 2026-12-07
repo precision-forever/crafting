@@ -1,0 +1,13 @@
+{
+  "checked": "2026-12-01T06:06:26.000Z",
+  "changed": true,
+  "recipes": {
+    "Alchemy": 176,
+    "Blacksmithing": 429,
+    "Enchanting": 229,
+    "Engineering": 249,
+    "Leatherworking": 510,
+    "Tailoring": 409,
+    "Cooking": 128
+  }
+}

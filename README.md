@@ -17,6 +17,8 @@ No account needed. Anyone with the link can add or remove names.
 - **The item list** is `data/crafts.json` in this repo.
 - **The names** live in a Google Sheet called "Precision Crafting - Crafters", tab "Crafters". You can view, fix, or delete rows there directly.
 - A Google Apps Script web app (`apps-script/Code.gs`) sits between the site and the Sheet. Its URL is `API_URL` at the top of `app.js`.
+- **Guild sync from Blizzard:** `apps-script/BlizzardSync.gs` reads the Precision roster and every level 60 member's known recipes from Blizzard's WoW Forever API, and updates the Crafters tab. Recipes not in `data/crafts.json` are looked up by recipe ID and added under "Other". Run `syncFromBlizzard` (or the Precision menu in the Sheet). It needs `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET` in Script Properties. Each run writes a report to the "Blizzard Sync" tab and its time to Settings B3.
+- **Footer status:** the site shows when the guild was last synced (`lastSync` from the Apps Script) and when recipes were last refreshed from Wowhead (`data/refresh.json`, written by `scripts/refresh-recipes.mjs`).
 
 ### Changing the Apps Script
 
@@ -49,7 +51,7 @@ Then open http://localhost:8000.
 
 ## Bulk import
 
-Guild members can import all their known recipes at once, using either:
+The **Import** button is hidden now that names come from the Blizzard sync (remove `hidden` from `#import-btn` in `index.html` to bring it back). Guild members can import all their known recipes at once, using either:
 
 - **ForeverAuras (recommended):** the aura string is `downloads/PrecisionCrafting.weakaura.txt` (the site's Import box has a **Copy aura** button). Import it in ForeverAuras, open each profession window once, then click **Export recipes** at the top of the profession window.
 - **Addon:** `downloads/PrecisionCrafting.zip` (source in `addon/`), unzipped into `World of Warcraft\_forever_\Interface\AddOns`. Open each profession window once, then type `/pc` (`/pc reset` clears what it saved).

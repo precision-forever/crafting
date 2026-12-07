@@ -162,12 +162,39 @@ async function loadRows() {
     if (!data.ok) throw new Error(data.error);
     state.rows = data.rows;
     setFeatured(data.featured);
+    showStatus("#last-sync", data.lastSync, 7);
     state.rowsError = false;
   } catch {
     state.rowsError = true;
   }
   state.rowsLoaded = true;
   render();
+}
+
+/* ---------- Footer status: last guild sync and Wowhead refresh ---------- */
+function showStatus(sel, iso, staleDays) {
+  const b = $(sel);
+  if (!b) return;
+  const wrap = b.parentElement;
+  const d = iso ? new Date(iso) : null;
+  wrap.classList.remove("stale", "unknown");
+  if (!d || isNaN(d)) { b.textContent = "not yet"; wrap.classList.add("unknown"); return; }
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  b.textContent = d.toLocaleString(undefined, {
+    month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }), hour: "numeric", minute: "2-digit",
+  });
+  wrap.title = wrap.title.split("\n")[0] + "\n" + d.toLocaleString();
+  if (Date.now() - d.getTime() > staleDays * 864e5) wrap.classList.add("stale");
+}
+
+async function loadRefreshInfo() {
+  try {
+    const res = await fetch("data/refresh.json", { cache: "no-cache" });
+    const info = res.ok ? await res.json() : {};
+    showStatus("#last-wowhead", info.checked, 30);
+  } catch {
+    showStatus("#last-wowhead", null);
+  }
 }
 
 async function send(body) {
@@ -767,6 +794,7 @@ async function init() {
   try { setupImport(); } catch (e) { console.error(e); }
   update();
   loadRows();
+  loadRefreshInfo();
 }
 
 init();

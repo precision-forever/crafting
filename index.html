@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=40">
+  <link rel="stylesheet" href="style.css?v=41">
 
   <!-- Wowhead tooltips: in-game style item/spell tooltips on hover -->
   <script>const whTooltips = { colorLinks: false, iconizeLinks: true, renameLinks: false, iconSize: "small" };</script>
@@ -47,7 +47,7 @@
             <span class="tick" aria-hidden="true"></span>
             <span>Hide BoP</span>
           </label>
-          <button class="btn btn-ghost" id="import-btn" type="button">Import</button>
+          <button class="btn btn-ghost" id="import-btn" type="button" hidden>Import</button>
           <button class="btn btn-ghost" id="add-new-item" type="button">+ Add an item</button>
         </div>
       </div>
@@ -59,8 +59,14 @@
   </div>
 
   <footer class="foot">
-    Tooltips and item data from <a href="https://www.wowhead.com/forever" target="_blank" rel="noopener">Wowhead</a>.
-    Can you craft something? Click <b>Add</b> next to an item's crafters and type your character name.
+    <span class="foot-text">
+      Tooltips and item data from <a href="https://www.wowhead.com/forever" target="_blank" rel="noopener">Wowhead</a>.
+      Can you craft something? Click <b>Add</b> next to an item's crafters and type your character name.
+    </span>
+    <span class="foot-status" id="foot-status">
+      <span title="Crafters for level 60 guild members are read from Blizzard"><i class="dot"></i>Guild synced <b id="last-sync">…</b></span>
+      <span title="Recipe list, sources and skill levels"><i class="dot"></i>Recipes from Wowhead <b id="last-wowhead">…</b></span>
+    </span>
   </footer>
 
   <dialog id="add-item" class="dialog">
@@ -151,6 +157,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=40"></script>
+  <script src="app.js?v=41"></script>
 </body>
 </html>

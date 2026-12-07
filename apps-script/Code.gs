@@ -3,7 +3,8 @@
  * Standalone Apps Script project that reads/writes the Google Sheet below.
  * Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
  *
- * GET  -> { ok, rows: [{type, id, name, profession, character}], featured: ["item:123", "spell:456"] }
+ * GET  -> { ok, rows: [{type, id, name, profession, character}], featured: ["item:123", "spell:456"], lastSync }
+ *   lastSync: when BlizzardSync.gs last updated names from Blizzard (Settings tab, cell B3), or null
  * POST -> body (text/plain JSON):
  *   { action: "add"|"remove", type, id, name, profession, character }
  *   { action: "feature"|"unfeature", type, id, password }   (officers only)
@@ -25,7 +26,7 @@ const MAX_ROWS = 5000;
 const NAME_RULE = "Enter the character's first and last name (letters only, up to 50 characters).";
 
 function doGet() {
-  return json_({ ok: true, rows: readRows_(), featured: readFeatured_() });
+  return json_({ ok: true, rows: readRows_(), featured: readFeatured_(), lastSync: lastSync_() });
 }
 
 function doPost(e) {
@@ -183,6 +184,12 @@ function officerPassword_() {
     sh.getRange('A2').setValue('Type the password in B1. Officers use it to mark items as Frequently Requested on the site.');
   }
   return String(sh.getRange('B1').getValue() || '').trim();
+}
+
+function lastSync_() {
+  const sh = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(SETTINGS_NAME);
+  const v = sh ? sh.getRange('B3').getValue() : '';
+  return v instanceof Date ? v.toISOString() : null;
 }
 
 function tab_(name, headers) {
