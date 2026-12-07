@@ -284,7 +284,8 @@ async function buildProfession(p, prev) {
   const info = new Map(crafted.map((x) => [x.id, [x.classs, x.subclass, x.slot || 0, x.quality]]));
 
   // Incremental: which recipes in the list aren't in data/crafts.json yet?
-  const keyOf = (s) => (s.creates ? "item:" + s.creates[0] : "spell:" + s.id);
+  // Matched by item (or spell) and name, since different recipes can make the same item
+  const keyOf = (s) => (s.creates ? "item:" + s.creates[0] : "spell:" + s.id) + "|" + (s.displayName || s.name).toLowerCase();
   const isNew = (s) => FULL || !prev.has(keyOf(s));
   const newNames = new Set(spells.filter((s) => (s.creates || p.id === "enchanting") && isNew(s)).map((s) => (s.displayName || s.name).toLowerCase()));
   // Only look at patterns that could teach a new recipe
@@ -323,7 +324,7 @@ async function buildProfession(p, prev) {
     const key = it.type + it.id + it.name;
     if (seen.has(key)) continue;
     seen.add(key);
-    const old = !FULL && prev.get(it.type + ":" + it.id);
+    const old = !FULL && prev.get(it.type + ":" + it.id + "|" + it.name.toLowerCase());
     if (old) {
       // Known recipe: keep what we already found, refresh skill and (for items) quality from the lists
       for (const f of ["source", "mf", "rep", "group", "bop"]) if (old[f] !== undefined) it[f] = old[f];
@@ -379,8 +380,8 @@ function format(profs) {
 async function main() {
   const before = JSON.parse(fs.readFileSync(OUT, "utf8"));
   const beforeCount = Object.fromEntries(before.professions.map((p) => [p.id, p.items.length]));
-  // What data/crafts.json already knows, per profession: "type:id" -> item
-  const prevBy = Object.fromEntries(before.professions.map((p) => [p.id, new Map(p.items.map((it) => [(it.type || "item") + ":" + it.id, it]))]));
+  // What data/crafts.json already knows, per profession: "type:id|name" -> item
+  const prevBy = Object.fromEntries(before.professions.map((p) => [p.id, new Map(p.items.map((it) => [(it.type || "item") + ":" + it.id + "|" + it.name.toLowerCase(), it]))]));
   console.log(FULL ? "Full refresh: looking up every recipe." : "Incremental refresh: only new recipes get looked up.");
   const profs = [];
   const allNew = new Set();
