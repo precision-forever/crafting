@@ -39,6 +39,10 @@ Each item in `data/crafts.json` looks like this:
 
 The starting items are a few well-known recipes from the original game, as examples.
 
+## Refreshing recipes from Wowhead
+
+`scripts/refresh-recipes.mjs` rebuilds `data/crafts.json`. By default it is **incremental**: it loads the 7 profession list pages (21 pages), keeps everything already known about existing recipes, refreshes skill levels, and only looks up details for new recipes. It goes one request at a time and stops without writing anything if Wowhead pushes back. `--full` looks everything up again (about 2,000 requests, which Wowhead tends to block). The GitHub workflow can't reach Wowhead, so it's run from a browser on wowhead.com or with `node scripts/refresh-recipes.mjs` on a home computer. `data/refresh.json` records when it ran, which the site shows in the footer.
+
 ## Run it locally
 
 ```

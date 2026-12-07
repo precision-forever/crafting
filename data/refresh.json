@@ -1,5 +1,8 @@
 {
-  "checked": "2026-12-01T06:06:26.000Z",
+  "checked": "2026-12-07T03:31:36.089Z",
+  "mode": "incremental",
+  "requests": 21,
+  "newRecipes": [],
   "changed": true,
   "recipes": {
     "Alchemy": 176,
