@@ -12,6 +12,9 @@
  *        not in the guild are left alone, so names added by hand stay.
  *   5. Writes a per-character report to the "Blizzard Sync" tab.
  *
+ * Excluded tab: put a character's first and last name in column A to leave them out.
+ * The sync skips them and removes their names from the site (including ones added by hand).
+ *
  * Setup (Project Settings > Script Properties):
  *   BLIZZARD_CLIENT_ID, BLIZZARD_CLIENT_SECRET
  *
@@ -30,6 +33,7 @@ const BZ_SPREADSHEET_ID = '1oEZPzEYAfN8AQWGolJVUfvi812NYzcZFYjJV9Y6WBlk'; // Pre
 const BZ_CRAFTERS_TAB = 'Crafters';
 const BZ_REPORT_TAB = 'Blizzard Sync';
 const BZ_RECIPES_TAB = 'Blizzard Recipes';   // cache: Blizzard recipe ID -> crafted item
+const BZ_EXCLUDED_TAB = 'Excluded';           // characters the sync skips and takes off the site
 const BZ_STATIC_NAMESPACE = 'static-forever-' + BZ_REGION;
 // Profession abilities Blizzard lists as recipes that aren't crafts (left out of the report)
 const BZ_IGNORE_RECIPES = ['disenchant'];
@@ -61,9 +65,16 @@ function bzSync_(dryRun) {
   // 2. Guild roster
   const roster = bzGet_('/data/wow/guild/' + encodeURIComponent(BZ_GUILD_SLUG) + '/roster');
   if (roster.code !== 200) throw new Error('Roster request failed (' + roster.code + '): ' + roster.text);
+  const excluded = bzLoadExcluded_(); // Set of lowercase "first last"
+  const excludedSeen = [];
   const members = (roster.data.members || [])
     .map(function (m) { return m.character; })
-    .filter(function (c) { return c && c.slug && c.level >= BZ_MIN_LEVEL; });
+    .filter(function (c) { return c && c.slug && c.level >= BZ_MIN_LEVEL; })
+    .filter(function (c) {
+      const n = bzCleanName_(c.name + ' ' + (c.surname || ''));
+      if (excluded.has(n.toLowerCase())) { excludedSeen.push(n); return false; }
+      return true;
+    });
 
   // 3. Professions for each member, in batches
   const results = [];
@@ -159,6 +170,7 @@ function bzSync_(dryRun) {
       for (let i = 1; i < values.length; i++) {
         const row = values[i];
         const charKey = String(row[5]).toLowerCase();
+        if (excluded.has(charKey)) { removed++; continue; } // excluded: off the site
         const prof = String(row[4]);
         const entry = want.get(charKey);
         if (entry && entry.professions[prof]) {
@@ -200,6 +212,7 @@ function bzSync_(dryRun) {
   bzWriteReport_(report, {
     started: started, dryRun: dryRun, members: (roster.data.members || []).length,
     checked: members.length, added: added, removed: removed, newItems: newItems.size,
+    excludedSeen: excludedSeen,
   });
   const summary = (dryRun ? '[Dry run] ' : '') + 'Checked ' + members.length + ' characters. Added ' +
     added + ', removed ' + removed + ', new items ' + newItems.size + '. See the "' + BZ_REPORT_TAB + '" tab.';
@@ -243,6 +256,20 @@ function bzLoadCatalog_() {
     }
   }
   return { byName: byName, byKey: byKey, professions: professions };
+}
+
+// Names in column A of the Excluded tab, as lowercase "first last".
+function bzLoadExcluded_() {
+  const sh = bzTab_(BZ_EXCLUDED_TAB, ['Character', 'Note']);
+  if (!sh.getRange('D1').getValue()) {
+    sh.getRange('D1').setValue('Put a character\'s first and last name in column A. The Blizzard sync skips them and removes their names from the site. Column B is for your own notes.');
+  }
+  const out = new Set();
+  sh.getDataRange().getValues().slice(1).forEach(function (r) {
+    const n = bzCleanName_(r[0]);
+    if (n) out.add(n.toLowerCase());
+  });
+  return out;
 }
 
 // Blizzard recipe ID -> { itemId, itemName }. Answers are saved in the "Blizzard Recipes" tab,
@@ -290,7 +317,8 @@ function bzWriteReport_(report, info) {
   const tz = Session.getScriptTimeZone();
   const top = [
     ['Last run', Utilities.formatDate(info.started, tz, 'yyyy-MM-dd HH:mm') + (info.dryRun ? '  (dry run, no names changed)' : ''), '', '', '', '', ''],
-    ['Guild members', info.members + ' total, ' + info.checked + ' at level ' + BZ_MIN_LEVEL + '+', '', '', '', '', ''],
+    ['Guild members', info.members + ' total, ' + info.checked + ' at level ' + BZ_MIN_LEVEL + '+ synced' +
+      (info.excludedSeen.length ? '. Skipped (Excluded tab): ' + info.excludedSeen.join(', ') : ''), '', '', '', '', ''],
     ['Names', info.dryRun ? 'not changed' : info.added + ' added, ' + info.removed + ' removed', '', '', '', '', ''],
     ['New items', info.newItems + ' recipes not in crafts.json' + (info.dryRun ? ' (would be added)' : ' (added to the site under "Other")'), '', '', '', '', ''],
     ['Character', 'Level', 'Status', 'Professions (skill)', 'Recipes matched', 'New items from Blizzard', 'Could not match'],
