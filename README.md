@@ -4,13 +4,9 @@ A small site that lists WoW Forever professions, the items each one makes, and w
 
 Live site: https://precision-forever.github.io/crafting/
 
-## Adding your name
+## Where the names come from
 
-- Click **+ I can craft this** on an item, type your character name, and press **Add**. The site remembers your name for next time.
-- To take a name off, hover the name and click the **×**.
-- **Item not listed?** Click **+ Add an item**, paste the Wowhead Forever link (for example `https://www.wowhead.com/forever/item=13510`), and fill in the item name and profession.
-
-No account needed. Anyone with the link can add or remove names.
+Crafters are synced from Blizzard for level 60 guild members (see "Guild sync from Blizzard" below). Adding and removing names by hand on the site, **+ Add an item**, and **Import** are turned off. The code is commented out in `index.html`, `app.js` and `apps-script/Code.gs`, so it can be brought back.
 
 ## How it works
 

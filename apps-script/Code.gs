@@ -6,6 +6,7 @@
  * GET  -> { ok, rows: [{type, id, name, profession, character}], featured: ["item:123", "spell:456"], lastSync }
  *   lastSync: when BlizzardSync.gs last updated names from Blizzard (Settings tab, cell B3), or null
  * POST -> body (text/plain JSON):
+ *   (add, remove and bulk are turned off: crafters come from the Blizzard sync)
  *   { action: "add"|"remove", type, id, name, profession, character }
  *   { action: "feature"|"unfeature", type, id, password }   (officers only)
  *   { action: "bulk", character, items: [{type, id, name, profession}], replaceProfessions: [names] }
@@ -25,6 +26,7 @@ const FEATURED_NAME = 'Frequently Requested';
 const FEATURED_HEADERS = ['Added', 'Type', 'Item ID'];
 const SETTINGS_NAME = 'Settings';
 const EXCLUDED_NAME = 'Excluded';
+const MANUAL_OFF = 'Adding and removing names is turned off. Crafters come from the Blizzard sync.';
 const EXCLUDED_MESSAGE = "That character can't be added here. Ask an officer.";
 const PROFESSIONS = ['Alchemy', 'Blacksmithing', 'Enchanting', 'Engineering', 'Leatherworking', 'Tailoring', 'Cooking'];
 const MAX_ROWS = 50000;
@@ -42,7 +44,9 @@ function doPost(e) {
     return json_({ ok: false, error: 'Bad request.' });
   }
 
-  if (req.action === 'bulk') return bulk_(req);
+  // Manual adding is turned off: crafters come from the Blizzard sync (BlizzardSync.gs)
+  if (req.action === 'bulk' || req.action === 'add' || req.action === 'remove') return json_({ ok: false, error: MANUAL_OFF });
+//   if (req.action === 'bulk') return bulk_(req);
 
   const type = req.type === 'spell' ? 'spell' : 'item';
   const id = Number(req.id);
@@ -66,86 +70,89 @@ function doPost(e) {
       return json_({ ok: true, rows: readRows_(), featured: readFeatured_() });
     }
 
-    const sh = sheet_();
-    const character = cleanName_(req.character, req.action === 'remove');
-    if (!character) return json_({ ok: false, error: NAME_RULE });
+    // Manual add/remove is turned off: crafters come from the Blizzard sync (BlizzardSync.gs)
+    return json_({ ok: false, error: MANUAL_OFF });
+//     const sh = sheet_();
+//     const character = cleanName_(req.character, req.action === 'remove');
+//     if (!character) return json_({ ok: false, error: NAME_RULE });
 
-    const values = sh.getDataRange().getValues();
-    const matches = [];
-    for (let i = 1; i < values.length; i++) {
-      const r = values[i];
-      if (String(r[1]) === type && Number(r[2]) === id && String(r[5]).toLowerCase() === character.toLowerCase()) {
-        matches.push(i + 1); // sheet row number
-      }
-    }
+//     const values = sh.getDataRange().getValues();
+//     const matches = [];
+//     for (let i = 1; i < values.length; i++) {
+//       const r = values[i];
+//       if (String(r[1]) === type && Number(r[2]) === id && String(r[5]).toLowerCase() === character.toLowerCase()) {
+//         matches.push(i + 1); // sheet row number
+//       }
+//     }
 
-    if (req.action === 'remove') {
-      matches.reverse().forEach((row) => sh.deleteRow(row));
-    } else if (req.action === 'add') {
-      if (excluded_().has(character.toLowerCase())) return json_({ ok: false, error: EXCLUDED_MESSAGE });
-      if (!matches.length) {
-        if (values.length > MAX_ROWS) return json_({ ok: false, error: 'The list is full. Ask an officer to tidy it up.' });
-        const profession = PROFESSIONS.find((p) => p.toLowerCase() === String(req.profession || '').toLowerCase());
-        if (!profession) return json_({ ok: false, error: 'Pick a profession.' });
-        const name = cleanText_(req.name, 80) || ('Item ' + id);
-        sh.appendRow([new Date(), type, id, name, profession, character]);
-      }
-    } else {
-      return json_({ ok: false, error: 'Unknown action.' });
-    }
+//     if (req.action === 'remove') {
+//       matches.reverse().forEach((row) => sh.deleteRow(row));
+//     } else if (req.action === 'add') {
+//       if (excluded_().has(character.toLowerCase())) return json_({ ok: false, error: EXCLUDED_MESSAGE });
+//       if (!matches.length) {
+//         if (values.length > MAX_ROWS) return json_({ ok: false, error: 'The list is full. Ask an officer to tidy it up.' });
+//         const profession = PROFESSIONS.find((p) => p.toLowerCase() === String(req.profession || '').toLowerCase());
+//         if (!profession) return json_({ ok: false, error: 'Pick a profession.' });
+//         const name = cleanText_(req.name, 80) || ('Item ' + id);
+//         sh.appendRow([new Date(), type, id, name, profession, character]);
+//       }
+//     } else {
+//       return json_({ ok: false, error: 'Unknown action.' });
+//     }
 
-    return json_({ ok: true, rows: readRows_(), featured: readFeatured_() });
+//     return json_({ ok: true, rows: readRows_(), featured: readFeatured_() });
   } finally {
     lock.releaseLock();
   }
 }
 
-function bulk_(req) {
-  const character = cleanName_(req.character);
-  if (!character) return json_({ ok: false, error: NAME_RULE });
-  if (excluded_().has(character.toLowerCase())) return json_({ ok: false, error: EXCLUDED_MESSAGE });
-  const items = Array.isArray(req.items) ? req.items.slice(0, 2000) : [];
-  const replace = (Array.isArray(req.replaceProfessions) ? req.replaceProfessions : [])
-    .map((p) => PROFESSIONS.find((x) => x.toLowerCase() === String(p).toLowerCase())).filter(Boolean);
+// Manual adding is turned off: crafters come from the Blizzard sync (BlizzardSync.gs)
+// function bulk_(req) {
+//   const character = cleanName_(req.character);
+//   if (!character) return json_({ ok: false, error: NAME_RULE });
+//   if (excluded_().has(character.toLowerCase())) return json_({ ok: false, error: EXCLUDED_MESSAGE });
+//   const items = Array.isArray(req.items) ? req.items.slice(0, 2000) : [];
+//   const replace = (Array.isArray(req.replaceProfessions) ? req.replaceProfessions : [])
+//     .map((p) => PROFESSIONS.find((x) => x.toLowerCase() === String(p).toLowerCase())).filter(Boolean);
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const sh = sheet_();
-    const values = sh.getDataRange().getValues();
-    const lower = character.toLowerCase();
-    const keyOf = (t, i) => (t === 'spell' ? 'spell' : 'item') + ':' + Number(i);
+//   const lock = LockService.getScriptLock();
+//   lock.waitLock(20000);
+//   try {
+//     const sh = sheet_();
+//     const values = sh.getDataRange().getValues();
+//     const lower = character.toLowerCase();
+//     const keyOf = (t, i) => (t === 'spell' ? 'spell' : 'item') + ':' + Number(i);
 
-    const want = new Map();
-    for (const it of items) {
-      const id = Number(it.id);
-      const profession = PROFESSIONS.find((p) => p.toLowerCase() === String(it.profession || '').toLowerCase());
-      if (!Number.isInteger(id) || id < 1 || id > 99999999 || !profession) continue;
-      want.set(keyOf(it.type, id), { type: it.type === 'spell' ? 'spell' : 'item', id, name: cleanText_(it.name, 80) || ('Item ' + id), profession });
-    }
+//     const want = new Map();
+//     for (const it of items) {
+//       const id = Number(it.id);
+//       const profession = PROFESSIONS.find((p) => p.toLowerCase() === String(it.profession || '').toLowerCase());
+//       if (!Number.isInteger(id) || id < 1 || id > 99999999 || !profession) continue;
+//       want.set(keyOf(it.type, id), { type: it.type === 'spell' ? 'spell' : 'item', id, name: cleanText_(it.name, 80) || ('Item ' + id), profession });
+//     }
 
-    // Remove this character's rows that are no longer in the import (only for replaced professions)
-    let removed = 0;
-    const have = new Set();
-    for (let i = values.length - 1; i >= 1; i--) {
-      const r = values[i];
-      if (String(r[5]).toLowerCase() !== lower) continue;
-      const k = keyOf(String(r[1]), r[2]);
-      if (!want.has(k) && replace.indexOf(String(r[4])) >= 0) { sh.deleteRow(i + 1); removed++; }
-      else have.add(k);
-    }
+//     // Remove this character's rows that are no longer in the import (only for replaced professions)
+//     let removed = 0;
+//     const have = new Set();
+//     for (let i = values.length - 1; i >= 1; i--) {
+//       const r = values[i];
+//       if (String(r[5]).toLowerCase() !== lower) continue;
+//       const k = keyOf(String(r[1]), r[2]);
+//       if (!want.has(k) && replace.indexOf(String(r[4])) >= 0) { sh.deleteRow(i + 1); removed++; }
+//       else have.add(k);
+//     }
 
-    const toAdd = [];
-    const now = new Date();
-    want.forEach((it, k) => { if (!have.has(k)) toAdd.push([now, it.type, it.id, it.name, it.profession, character]); });
-    if (sh.getLastRow() + toAdd.length > MAX_ROWS) return json_({ ok: false, error: 'The list is full. Ask an officer to tidy it up.' });
-    if (toAdd.length) sh.getRange(sh.getLastRow() + 1, 1, toAdd.length, 6).setValues(toAdd);
+//     const toAdd = [];
+//     const now = new Date();
+//     want.forEach((it, k) => { if (!have.has(k)) toAdd.push([now, it.type, it.id, it.name, it.profession, character]); });
+//     if (sh.getLastRow() + toAdd.length > MAX_ROWS) return json_({ ok: false, error: 'The list is full. Ask an officer to tidy it up.' });
+//     if (toAdd.length) sh.getRange(sh.getLastRow() + 1, 1, toAdd.length, 6).setValues(toAdd);
 
-    return json_({ ok: true, added: toAdd.length, removed, rows: readRows_(), featured: readFeatured_() });
-  } finally {
-    lock.releaseLock();
-  }
-}
+//     return json_({ ok: true, added: toAdd.length, removed, rows: readRows_(), featured: readFeatured_() });
+//   } finally {
+//     lock.releaseLock();
+//   }
+// }
 
 function readRows_() {
   const values = sheet_().getDataRange().getValues();

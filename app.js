@@ -210,40 +210,41 @@ async function send(body) {
 // Names waiting on Google to confirm they were saved
 const adding = new Map(); // pendingKey -> row
 
-async function addCrafter(item, profName, character, { quiet } = {}) {
-  const row = { type: item.type, id: item.id, name: item.name, profession: profName, character };
-  const k = pendingKey(item, character);
-  if (adding.has(k)) return;
-  adding.set(k, row);
-  render(); // name shows dimmed with a spinner
-  try {
-    await send({ action: "add", ...row }); // updates state.rows on success
-    if (!quiet) toast(`Added ${character} to ${item.name}`, { undo: () => removeCrafter(item, profName, character, { quiet: true }) });
-  } catch (e) {
-    toast(e.message || "Couldn't save. Try again.", { error: true });
-  }
-  adding.delete(k);
-  render();
-}
+// Manual add/remove is turned off: crafters come from the Blizzard sync
+// async function addCrafter(item, profName, character, { quiet } = {}) {
+//   const row = { type: item.type, id: item.id, name: item.name, profession: profName, character };
+//   const k = pendingKey(item, character);
+//   if (adding.has(k)) return;
+//   adding.set(k, row);
+//   render(); // name shows dimmed with a spinner
+//   try {
+//     await send({ action: "add", ...row }); // updates state.rows on success
+//     if (!quiet) toast(`Added ${character} to ${item.name}`, { undo: () => removeCrafter(item, profName, character, { quiet: true }) });
+//   } catch (e) {
+//     toast(e.message || "Couldn't save. Try again.", { error: true });
+//   }
+//   adding.delete(k);
+//   render();
+// }
 
 // Names waiting on Google to confirm removal: "item:123|name"
 const removing = new Set();
 const pendingKey = (item, name) => `${keyOf(item.type, item.id)}|${name.toLowerCase()}`;
 
-async function removeCrafter(item, profName, character, { quiet } = {}) {
-  const k = pendingKey(item, character);
-  if (removing.has(k)) return;
-  removing.add(k);
-  render(); // name stays, spinner replaces the ×
-  try {
-    await send({ action: "remove", type: item.type, id: item.id, character }); // updates state.rows on success
-    if (!quiet) toast(`Removed ${character} from ${item.name}`, { undo: () => addCrafter(item, profName, character, { quiet: true }) });
-  } catch (e) {
-    toast(e.message || "Couldn't remove. Try again.", { error: true });
-  }
-  removing.delete(k);
-  render();
-}
+// async function removeCrafter(item, profName, character, { quiet } = {}) {
+//   const k = pendingKey(item, character);
+//   if (removing.has(k)) return;
+//   removing.add(k);
+//   render(); // name stays, spinner replaces the ×
+//   try {
+//     await send({ action: "remove", type: item.type, id: item.id, character }); // updates state.rows on success
+//     if (!quiet) toast(`Removed ${character} from ${item.name}`, { undo: () => addCrafter(item, profName, character, { quiet: true }) });
+//   } catch (e) {
+//     toast(e.message || "Couldn't remove. Try again.", { error: true });
+//   }
+//   removing.delete(k);
+//   render();
+// }
 
 /* ---------- Build the view: catalog + Sheet rows ---------- */
 function buildProfessions() {
@@ -485,41 +486,43 @@ function card(item, prof, crafterHits) {
 
   const addingNames = (item.adding || []).filter((n) => !item.crafters.some((c) => sameName(c, n)));
 
+  // Manual adding is turned off: crafters come from the Blizzard sync
+  const addControl = null;
   // "Add" control that sits after the crafter names
-  let addControl = null;
-  if (editable && state.openForm === k) {
-    const input = el("input", {
-      type: "text",
-      placeholder: "First Last",
-      maxlength: "50",
-      autocomplete: "off",
-      "aria-label": "Character name",
-      value: savedName(),
-    });
-    const submit = (e) => {
-      e.preventDefault();
-      const n = cleanName(input.value);
-      if (!n) { toast(NAME_RULE, { error: true }); return; }
-      rememberName(n);
-      state.openForm = null;
-      if (item.crafters.some((c) => sameName(c, n))) { toast(`${n} is already on ${item.name}`); render(); return; }
-      addCrafter(item, prof.name, n);
-    };
-    addControl = el("form", { class: "add-form", onsubmit: submit },
-      input,
-      el("button", { class: "btn btn-gold", type: "submit" }, "Add"),
-      el("button", { class: "btn btn-ghost btn-icon", type: "button", title: "Cancel", "aria-label": "Cancel", onclick: () => { state.openForm = null; render(); } }, "×"),
-    );
-    input.addEventListener("keydown", (e) => { if (e.key === "Escape") { state.openForm = null; render(); } });
-  } else if (editable) {
-    addControl = el("button", {
-      class: "add-chip",
-      type: "button",
-      title: `I can craft ${item.name}`,
-      "aria-label": `Add yourself as a crafter of ${item.name}`,
-      onclick: () => { state.openForm = k; render(); },
-    }, "Add");
-  }
+//   let addControl = null;
+//   if (editable && state.openForm === k) {
+//     const input = el("input", {
+//       type: "text",
+//       placeholder: "First Last",
+//       maxlength: "50",
+//       autocomplete: "off",
+//       "aria-label": "Character name",
+//       value: savedName(),
+//     });
+//     const submit = (e) => {
+//       e.preventDefault();
+//       const n = cleanName(input.value);
+//       if (!n) { toast(NAME_RULE, { error: true }); return; }
+//       rememberName(n);
+//       state.openForm = null;
+//       if (item.crafters.some((c) => sameName(c, n))) { toast(`${n} is already on ${item.name}`); render(); return; }
+//       addCrafter(item, prof.name, n);
+//     };
+//     addControl = el("form", { class: "add-form", onsubmit: submit },
+//       input,
+//       el("button", { class: "btn btn-gold", type: "submit" }, "Add"),
+//       el("button", { class: "btn btn-ghost btn-icon", type: "button", title: "Cancel", "aria-label": "Cancel", onclick: () => { state.openForm = null; render(); } }, "×"),
+//     );
+//     input.addEventListener("keydown", (e) => { if (e.key === "Escape") { state.openForm = null; render(); } });
+//   } else if (editable) {
+//     addControl = el("button", {
+//       class: "add-chip",
+//       type: "button",
+//       title: `I can craft ${item.name}`,
+//       "aria-label": `Add yourself as a crafter of ${item.name}`,
+//       onclick: () => { state.openForm = k; render(); },
+//     }, "Add");
+//   }
 
   const crafters = !state.rowsLoaded
     ? el("span", { class: "crafters-loading", title: "Loading crafters" }, el("span", { class: "chip-spin" }))
@@ -532,15 +535,15 @@ function card(item, prof, crafterHits) {
               title: `Show everything ${name} can craft`,
               onclick: () => { $("#search").value = name; state.query = name; state.prof = "all"; update(); },
             }, name),
-            editable && removing.has(pendingKey(item, name))
-              ? el("span", { class: "chip-spin", role: "status", "aria-label": `Removing ${name}` })
-              : editable ? el("button", {
-              class: "chip-x",
-              type: "button",
-              title: `Remove ${name}`,
-              "aria-label": `Remove ${name} from ${item.name}`,
-              onclick: () => removeCrafter(item, prof.name, name),
-            }, "×") : null,
+//             editable && removing.has(pendingKey(item, name))
+//               ? el("span", { class: "chip-spin", role: "status", "aria-label": `Removing ${name}` })
+//               : editable ? el("button", {
+//               class: "chip-x",
+//               type: "button",
+//               title: `Remove ${name}`,
+//               "aria-label": `Remove ${name} from ${item.name}`,
+//               onclick: () => removeCrafter(item, prof.name, name),
+//             }, "×") : null,
           )),
         addingNames.map((name) =>
           el("span", { class: "chip removing" },
@@ -548,7 +551,7 @@ function card(item, prof, crafterHits) {
             el("span", { class: "chip-spin", role: "status", "aria-label": `Saving ${name}` }),
           )),
         addControl,
-        !editable && !item.crafters.length ? el("span", { class: "none" }, "None yet") : null,
+        !item.crafters.length ? el("span", { class: "none" }, "None yet") : null,
       );
 
   return el("article", { class: "row" + (state.openForm === k ? " editing" : "") },
@@ -580,166 +583,167 @@ function update() {
   history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
 }
 
-/* ---------- Add a new item dialog ---------- */
-function setupAddItem() {
-  const dlg = $("#add-item");
-  const btn = $("#add-new-item");
-  if (!btn) return;
-  // Hide the button if the backend isn't set, or if an older cached page has no dialog
-  if (!API_URL || !dlg) { btn.hidden = true; return; }
+/* ---------- Manual adding (Add an item, Import) is turned off: crafters come from the Blizzard sync ---------- */
+// /* ---------- Add a new item dialog ---------- */
+// function setupAddItem() {
+//   const dlg = $("#add-item");
+//   const btn = $("#add-new-item");
+//   if (!btn) return;
+//   // Hide the button if the backend isn't set, or if an older cached page has no dialog
+//   if (!API_URL || !dlg) { btn.hidden = true; return; }
 
-  const sel = dlg.querySelector("[name=profession]");
-  sel.replaceChildren(...state.catalog.professions.map((p) => el("option", { value: p.name }, p.name)));
+//   const sel = dlg.querySelector("[name=profession]");
+//   sel.replaceChildren(...state.catalog.professions.map((p) => el("option", { value: p.name }, p.name)));
 
-  btn.addEventListener("click", () => {
-    dlg.querySelector("[name=character]").value = savedName();
-    const current = state.catalog.professions.find((p) => p.id === state.prof);
-    if (current) sel.value = current.name;
-    dlg.showModal();
-  });
-  dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+//   btn.addEventListener("click", () => {
+//     dlg.querySelector("[name=character]").value = savedName();
+//     const current = state.catalog.professions.find((p) => p.id === state.prof);
+//     if (current) sel.value = current.name;
+//     dlg.showModal();
+//   });
+//   dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
 
-  dlg.querySelector("form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const f = new FormData(e.target);
-    const link = String(f.get("link") || "").trim();
-    const m = link.match(/(item|spell)[=/](\d+)/i) || link.match(/^()(\d+)$/);
-    if (!m) { toast("Paste a Wowhead link like wowhead.com/forever/item=13510", { error: true }); return; }
-    const type = (m[1] || "item").toLowerCase();
-    const id = Number(m[2]);
-    const name = String(f.get("name") || "").trim();
-    const n = cleanName(String(f.get("character") || ""));
-    if (!name) { toast("Add the item's name.", { error: true }); return; }
-    if (!n) { toast(NAME_RULE, { error: true }); return; }
-    rememberName(n);
-    dlg.close();
-    e.target.reset();
-    addCrafter({ type, id, name }, String(f.get("profession")), n);
-  });
-}
+//   dlg.querySelector("form").addEventListener("submit", (e) => {
+//     e.preventDefault();
+//     const f = new FormData(e.target);
+//     const link = String(f.get("link") || "").trim();
+//     const m = link.match(/(item|spell)[=/](\d+)/i) || link.match(/^()(\d+)$/);
+//     if (!m) { toast("Paste a Wowhead link like wowhead.com/forever/item=13510", { error: true }); return; }
+//     const type = (m[1] || "item").toLowerCase();
+//     const id = Number(m[2]);
+//     const name = String(f.get("name") || "").trim();
+//     const n = cleanName(String(f.get("character") || ""));
+//     if (!name) { toast("Add the item's name.", { error: true }); return; }
+//     if (!n) { toast(NAME_RULE, { error: true }); return; }
+//     rememberName(n);
+//     dlg.close();
+//     e.target.reset();
+//     addCrafter({ type, id, name }, String(f.get("profession")), n);
+//   });
+// }
 
-/* ---------- Bulk import from the addon ---------- */
-function parseImport(text) {
-  const t = (text || "").replace(/\r/g, "");
-  const at = t.indexOf("PCX1|");
-  if (at < 0) return null;
-  const line = t.slice(at).split("\n")[0].trim();
-  const parts = line.split("|");
-  const character = cleanName(parts[1]);
-  const index = new Map();
-  for (const p of state.catalog.professions) {
-    for (const it of p.items) index.set(keyOf(it.type || "item", it.id), { it, prof: p.name });
-  }
-  for (const r of state.rows) if (!index.has(keyOf(r.type, r.id))) index.set(keyOf(r.type, r.id), { it: r, prof: r.profession });
-  const profs = [];
-  const items = [];
-  for (const chunk of parts.slice(2)) {
-    const i = chunk.indexOf(":");
-    if (i < 1) continue;
-    const name = chunk.slice(0, i).trim();
-    const prof = state.catalog.professions.find((p) => sameName(p.name, name));
-    const tokens = chunk.slice(i + 1).split(",").filter(Boolean);
-    let matched = 0;
-    for (const t of tokens) {
-      // i<itemID> / s<spellID>, or from the chat commands: <itemID> / -<spellID>
-      const m = t.match(/^([is])(\d+)$/) || t.match(/^(-?)(\d+)$/);
-      if (!m) continue;
-      const isSpell = m[1] === "s" || m[1] === "-";
-      const hit = index.get(keyOf(isSpell ? "spell" : "item", +m[2]));
-      if (!hit || !prof) continue;
-      matched++;
-      items.push({ type: hit.it.type || "item", id: hit.it.id, name: hit.it.name, profession: prof.name });
-    }
-    profs.push({ name, known: !!prof, total: tokens.length, matched });
-  }
-  return { character, profs, items };
-}
+// /* ---------- Bulk import from the addon ---------- */
+// function parseImport(text) {
+//   const t = (text || "").replace(/\r/g, "");
+//   const at = t.indexOf("PCX1|");
+//   if (at < 0) return null;
+//   const line = t.slice(at).split("\n")[0].trim();
+//   const parts = line.split("|");
+//   const character = cleanName(parts[1]);
+//   const index = new Map();
+//   for (const p of state.catalog.professions) {
+//     for (const it of p.items) index.set(keyOf(it.type || "item", it.id), { it, prof: p.name });
+//   }
+//   for (const r of state.rows) if (!index.has(keyOf(r.type, r.id))) index.set(keyOf(r.type, r.id), { it: r, prof: r.profession });
+//   const profs = [];
+//   const items = [];
+//   for (const chunk of parts.slice(2)) {
+//     const i = chunk.indexOf(":");
+//     if (i < 1) continue;
+//     const name = chunk.slice(0, i).trim();
+//     const prof = state.catalog.professions.find((p) => sameName(p.name, name));
+//     const tokens = chunk.slice(i + 1).split(",").filter(Boolean);
+//     let matched = 0;
+//     for (const t of tokens) {
+//       // i<itemID> / s<spellID>, or from the chat commands: <itemID> / -<spellID>
+//       const m = t.match(/^([is])(\d+)$/) || t.match(/^(-?)(\d+)$/);
+//       if (!m) continue;
+//       const isSpell = m[1] === "s" || m[1] === "-";
+//       const hit = index.get(keyOf(isSpell ? "spell" : "item", +m[2]));
+//       if (!hit || !prof) continue;
+//       matched++;
+//       items.push({ type: hit.it.type || "item", id: hit.it.id, name: hit.it.name, profession: prof.name });
+//     }
+//     profs.push({ name, known: !!prof, total: tokens.length, matched });
+//   }
+//   return { character, profs, items };
+// }
 
-function setupImport() {
-  const dlg = $("#import");
-  const btn = $("#import-btn");
-  if (!dlg || !btn) return;
-  if (!API_URL) { btn.hidden = true; return; }
-  const form = dlg.querySelector("form");
-  const area = form.querySelector("textarea");
-  const preview = form.querySelector(".import-preview");
-  const nameInput = form.querySelector("[name=character]");
-  let nameEdited = false;
-  const submit = form.querySelector("button[type=submit]");
-  let parsed = null;
+// function setupImport() {
+//   const dlg = $("#import");
+//   const btn = $("#import-btn");
+//   if (!dlg || !btn) return;
+//   if (!API_URL) { btn.hidden = true; return; }
+//   const form = dlg.querySelector("form");
+//   const area = form.querySelector("textarea");
+//   const preview = form.querySelector(".import-preview");
+//   const nameInput = form.querySelector("[name=character]");
+//   let nameEdited = false;
+//   const submit = form.querySelector("button[type=submit]");
+//   let parsed = null;
 
-  const refresh = () => {
-    parsed = parseImport(area.value);
-    // Use the name from the export unless the person typed their own
-    if (!nameEdited) nameInput.value = parsed?.character || "";
-    preview.replaceChildren();
-    submit.disabled = true;
-    if (!area.value.trim()) return;
-    if (!parsed) { preview.append(el("p", { class: "import-bad" }, "That doesn't look like a Precision Crafting export. It should start with PCX1|")); return; }
-    const who = cleanName(nameInput.value);
-    if (!who) { preview.append(el("p", { class: "import-bad" }, NAME_RULE)); return; }
-    parsed.character = who;
-    preview.append(el("p", {}, "Saving as: ", el("b", {}, who)));
-    preview.append(el("ul", {}, parsed.profs.map((p) => el("li", {},
-      el("b", {}, p.name), ": ",
-      p.known ? `${p.matched} of ${p.total} recipes found on the site` : "not tracked on this site, skipped"))));
-    submit.disabled = parsed.items.length === 0;
-    submit.textContent = parsed.items.length ? `Import ${parsed.items.length} recipes` : "Import";
-  };
-  area.addEventListener("input", refresh);
-  nameInput.addEventListener("input", () => { nameEdited = nameInput.value.trim() !== ""; refresh(); });
+//   const refresh = () => {
+//     parsed = parseImport(area.value);
+//     // Use the name from the export unless the person typed their own
+//     if (!nameEdited) nameInput.value = parsed?.character || "";
+//     preview.replaceChildren();
+//     submit.disabled = true;
+//     if (!area.value.trim()) return;
+//     if (!parsed) { preview.append(el("p", { class: "import-bad" }, "That doesn't look like a Precision Crafting export. It should start with PCX1|")); return; }
+//     const who = cleanName(nameInput.value);
+//     if (!who) { preview.append(el("p", { class: "import-bad" }, NAME_RULE)); return; }
+//     parsed.character = who;
+//     preview.append(el("p", {}, "Saving as: ", el("b", {}, who)));
+//     preview.append(el("ul", {}, parsed.profs.map((p) => el("li", {},
+//       el("b", {}, p.name), ": ",
+//       p.known ? `${p.matched} of ${p.total} recipes found on the site` : "not tracked on this site, skipped"))));
+//     submit.disabled = parsed.items.length === 0;
+//     submit.textContent = parsed.items.length ? `Import ${parsed.items.length} recipes` : "Import";
+//   };
+//   area.addEventListener("input", refresh);
+//   nameInput.addEventListener("input", () => { nameEdited = nameInput.value.trim() !== ""; refresh(); });
 
-  const copyBtn = form.querySelector("#copy-aura");
-  copyBtn?.addEventListener("click", async () => {
-    try {
-      const text = (await (await fetch("downloads/PrecisionCrafting.weakaura.txt", { cache: "no-cache" })).text()).trim();
-      await navigator.clipboard.writeText(text);
-      copyBtn.textContent = "Copied!";
-    } catch {
-      copyBtn.textContent = "Copy failed";
-      toast("Couldn't copy automatically. Open downloads/PrecisionCrafting.weakaura.txt and copy it from there.", { error: true });
-    }
-    setTimeout(() => { copyBtn.textContent = "Copy aura"; }, 2000);
-  });
-  // Chat command export (no install). Each line must stay under WoW's 255-character chat limit.
-  const CHAT_CMDS = [
-      "/run local C=C_TradeSkillUI T={}for _,r in next,C.GetAllRecipeIDs()do if C.GetRecipeInfo(r).learned then T[#T+1]=(C.GetRecipeOutputItemData(r)or{}).itemID or-r end end P=C.GetBaseProfessionInfo().professionName N=strjoin(\" \",UnitFullName(\"player\"))",
-      "/run local e=CreateFrame(\"EditBox\",nil,UIParent,\"InputBoxTemplate\")e:SetSize(500,200)e:SetPoint(\"CENTER\")e:SetMultiLine(1)e:SetMaxLetters(0)e:SetText(\"PCX1|\"..N..\"|\"..P..\":\"..table.concat(T,\",\"))e:SetScript(\"OnEscapePressed\",e.Hide)"
-  ];
-  form.querySelectorAll("[data-copy-cmd]").forEach((b) => {
-    const label = b.textContent;
-    b.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(CHAT_CMDS[b.dataset.copyCmd]);
-        b.textContent = "Copied!";
-      } catch {
-        b.textContent = "Copy failed";
-      }
-      setTimeout(() => { b.textContent = label; }, 2000);
-    });
-  });
-  dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
-  btn.addEventListener("click", () => { area.value = ""; nameInput.value = ""; nameEdited = false; refresh(); dlg.showModal(); area.focus(); });
+//   const copyBtn = form.querySelector("#copy-aura");
+//   copyBtn?.addEventListener("click", async () => {
+//     try {
+//       const text = (await (await fetch("downloads/PrecisionCrafting.weakaura.txt", { cache: "no-cache" })).text()).trim();
+//       await navigator.clipboard.writeText(text);
+//       copyBtn.textContent = "Copied!";
+//     } catch {
+//       copyBtn.textContent = "Copy failed";
+//       toast("Couldn't copy automatically. Open downloads/PrecisionCrafting.weakaura.txt and copy it from there.", { error: true });
+//     }
+//     setTimeout(() => { copyBtn.textContent = "Copy aura"; }, 2000);
+//   });
+//   // Chat command export (no install). Each line must stay under WoW's 255-character chat limit.
+//   const CHAT_CMDS = [
+//       "/run local C=C_TradeSkillUI T={}for _,r in next,C.GetAllRecipeIDs()do if C.GetRecipeInfo(r).learned then T[#T+1]=(C.GetRecipeOutputItemData(r)or{}).itemID or-r end end P=C.GetBaseProfessionInfo().professionName N=strjoin(\" \",UnitFullName(\"player\"))",
+//       "/run local e=CreateFrame(\"EditBox\",nil,UIParent,\"InputBoxTemplate\")e:SetSize(500,200)e:SetPoint(\"CENTER\")e:SetMultiLine(1)e:SetMaxLetters(0)e:SetText(\"PCX1|\"..N..\"|\"..P..\":\"..table.concat(T,\",\"))e:SetScript(\"OnEscapePressed\",e.Hide)"
+//   ];
+//   form.querySelectorAll("[data-copy-cmd]").forEach((b) => {
+//     const label = b.textContent;
+//     b.addEventListener("click", async () => {
+//       try {
+//         await navigator.clipboard.writeText(CHAT_CMDS[b.dataset.copyCmd]);
+//         b.textContent = "Copied!";
+//       } catch {
+//         b.textContent = "Copy failed";
+//       }
+//       setTimeout(() => { b.textContent = label; }, 2000);
+//     });
+//   });
+//   dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+//   btn.addEventListener("click", () => { area.value = ""; nameInput.value = ""; nameEdited = false; refresh(); dlg.showModal(); area.focus(); });
 
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!parsed || !parsed.items.length) return;
-    submit.disabled = true;
-    submit.replaceChildren(el("span", { class: "chip-spin" }), " Importing…");
-    try {
-      const replaceProfessions = form.querySelector("[name=replace]").checked
-        ? parsed.profs.filter((p) => p.known).map((p) => p.name) : [];
-      const data = await send({ action: "bulk", character: parsed.character, items: parsed.items, replaceProfessions });
-      rememberName(parsed.character);
-      dlg.close();
-      toast(`Added ${parsed.character} to ${data.added} new recipe${data.added === 1 ? "" : "s"}` + (data.removed ? `, removed ${data.removed}` : "") + ".");
-      render();
-    } catch (err) {
-      toast(err.message || "Import failed. Try again.", { error: true });
-      refresh();
-    }
-  });
-}
+//   form.addEventListener("submit", async (e) => {
+//     e.preventDefault();
+//     if (!parsed || !parsed.items.length) return;
+//     submit.disabled = true;
+//     submit.replaceChildren(el("span", { class: "chip-spin" }), " Importing…");
+//     try {
+//       const replaceProfessions = form.querySelector("[name=replace]").checked
+//         ? parsed.profs.filter((p) => p.known).map((p) => p.name) : [];
+//       const data = await send({ action: "bulk", character: parsed.character, items: parsed.items, replaceProfessions });
+//       rememberName(parsed.character);
+//       dlg.close();
+//       toast(`Added ${parsed.character} to ${data.added} new recipe${data.added === 1 ? "" : "s"}` + (data.removed ? `, removed ${data.removed}` : "") + ".");
+//       render();
+//     } catch (err) {
+//       toast(err.message || "Import failed. Try again.", { error: true });
+//       refresh();
+//     }
+//   });
+// }
 
 /* ---------- Init ---------- */
 function syncTopbar() {
@@ -790,8 +794,8 @@ async function init() {
   // Pick up other people's changes when coming back to the tab
   document.addEventListener("visibilitychange", () => { if (!document.hidden && state.openForm === null) loadRows(); });
 
-  try { setupAddItem(); } catch (e) { console.error(e); }
-  try { setupImport(); } catch (e) { console.error(e); }
+//   try { setupAddItem(); } catch (e) { console.error(e); }
+//   try { setupImport(); } catch (e) { console.error(e); }
   update();
   loadRows();
   loadRefreshInfo();
