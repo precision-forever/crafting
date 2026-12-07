@@ -5,7 +5,7 @@
  */
 
 // Paste the Apps Script web app URL here (ends in /exec)
-const API_URL = "https://script.google.com/macros/s/AKfycbyLZN4sCE3nxh8IWjB3Ha_uRG1ivlt9lyPUXF9HHc9r0o0VMcBly5E09zAXGNSRBu3tBg/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzkf2nei19BCg7Gm-r74IJir1t5ctmD4wUHlFe_MhzKgRL93s9_CMjVyKw1PJcPHcumgw/exec";
 
 const WOWHEAD = "https://www.wowhead.com/forever";
 const ICON_URL = (icon) => `https://wow.zamimg.com/images/wow/icons/medium/${icon}.jpg`;
