@@ -163,6 +163,7 @@ async function loadRows() {
     state.rows = data.rows;
     setFeatured(data.featured);
     showStatus("#last-sync", data.lastSync, 7);
+    state.itemDetails = new Map((data.items || []).map((d) => [`${d.profession.toLowerCase()}|${d.id}`, d]));
     state.rowsError = false;
   } catch {
     state.rowsError = true;
@@ -276,7 +277,10 @@ function buildProfessions() {
       // An item someone added that isn't in crafts.json yet
       const prof = profs.find((p) => sameName(p.name, r.profession));
       if (!prof) continue;
-      item = { type: r.type, id: r.id, name: r.name, skill: 0, source: "", rep: "", group: "Other", crafters: [], adding: [] };
+      // Quality, group and BoP from Blizzard when the sync has looked them up
+      const det = r.type === "item" && state.itemDetails ? state.itemDetails.get(`${prof.name.toLowerCase()}|${r.id}`) : null;
+      item = { type: r.type, id: r.id, name: r.name, skill: 0, source: "", rep: "", crafters: [], adding: [],
+        group: det ? det.group : "Other", quality: det ? det.quality : 1, bop: det ? !!det.bop : false };
       prof.items.push(item);
       byKey.set(k, item);
     }

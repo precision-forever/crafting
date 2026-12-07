@@ -5,6 +5,7 @@
  *
  * GET  -> { ok, rows: [{type, id, name, profession, character}], featured: ["item:123", "spell:456"], lastSync }
  *   lastSync: when BlizzardSync.gs last updated names from Blizzard (Settings tab, cell B3), or null
+ *   items: [{id, profession, quality, group, bop}] for items not in crafts.json ("Blizzard Items" tab, filled by the sync)
  * POST -> body (text/plain JSON):
  *   (add, remove and bulk are turned off: crafters come from the Blizzard sync)
  *   { action: "add"|"remove", type, id, name, profession, character }
@@ -33,7 +34,7 @@ const MAX_ROWS = 50000;
 const NAME_RULE = "Enter the character's first and last name (letters only, up to 50 characters).";
 
 function doGet() {
-  return json_({ ok: true, rows: readRows_(), featured: readFeatured_(), lastSync: lastSync_() });
+  return json_({ ok: true, rows: readRows_(), featured: readFeatured_(), lastSync: lastSync_(), items: readItemDetails_() });
 }
 
 function doPost(e) {
@@ -219,6 +220,14 @@ function excluded_() {
     if (n) out.add(n);
   });
   return out;
+}
+
+function readItemDetails_() {
+  const sh = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName('Blizzard Items');
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1).filter(function (r) { return r[0]; }).map(function (r) {
+    return { id: Number(r[0]), profession: String(r[2]), quality: Number(r[3]) || 1, group: String(r[4] || 'Other'), bop: r[5] === true || String(r[5]).toUpperCase() === 'TRUE' };
+  });
 }
 
 function lastSync_() {

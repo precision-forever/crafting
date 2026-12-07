@@ -31,6 +31,7 @@ const BZ_CRAFTERS_TAB = 'Crafters';
 const BZ_REPORT_TAB = 'Blizzard Sync';
 const BZ_RECIPES_TAB = 'Blizzard Recipes';   // cache: Blizzard recipe ID -> crafted item
 const BZ_STATIC_NAMESPACE = 'static-forever-' + BZ_REGION;
+const BZ_ITEMS_TAB = 'Blizzard Items';       // quality, group and BoP for items not in crafts.json (sent to the site by Code.gs)
 // Profession abilities Blizzard lists as recipes that aren't crafts (left out of the report)
 const BZ_IGNORE_RECIPES = ['disenchant'];
 const BZ_CRAFTS_URL ='https://raw.githubusercontent.com/precision-forever/crafting/main/data/crafts.json';
@@ -189,6 +190,20 @@ function bzSync_(dryRun) {
     }
   }
 
+  // 5b. Item details (quality, group, BoP) for items on the site that aren't in crafts.json
+  let detailed = 0;
+  if (!dryRun) {
+    const extra = new Map(); // "item:id" -> { id, profession }
+    const rows = SpreadsheetApp.openById(BZ_SPREADSHEET_ID).getSheetByName(BZ_CRAFTERS_TAB).getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i];
+      if (String(r[1]) === 'spell' || !r[2]) continue;
+      const key = 'item:' + Number(r[2]);
+      if (!catalog.craftsKeys.has(key) && !extra.has(key)) extra.set(key, { id: Number(r[2]), profession: String(r[4]) });
+    }
+    detailed = bzItemDetails_(Array.from(extra.values()));
+  }
+
   // 6. Record the sync time for the site's footer (Settings tab, A3:B3)
   if (!dryRun) {
     const settings = bzTab_('Settings', []);
@@ -199,7 +214,7 @@ function bzSync_(dryRun) {
   // 7. Report
   bzWriteReport_(report, {
     started: started, dryRun: dryRun, members: (roster.data.members || []).length,
-    checked: members.length, added: added, removed: removed, newItems: newItems.size,
+    checked: members.length, added: added, removed: removed, newItems: newItems.size, detailed: detailed,
   });
   const summary = (dryRun ? '[Dry run] ' : '') + 'Checked ' + members.length + ' characters. Added ' +
     added + ', removed ' + removed + ', new items ' + newItems.size + '. See the "' + BZ_REPORT_TAB + '" tab.';
@@ -216,6 +231,7 @@ function bzLoadCatalog_() {
 
   const byName = new Map();
   const byKey = new Map(); // "profession|type:id" -> item
+  const craftsKeys = new Set(); // "type:id" from crafts.json only
   const professions = new Set();
   const add = function (prof, it) {
     if (!byKey.has(prof + '|' + it.type + ':' + it.id)) byKey.set(prof + '|' + it.type + ':' + it.id, it);
@@ -229,6 +245,7 @@ function bzLoadCatalog_() {
     professions.add(p.name);
     (p.items || []).forEach(function (it) {
       add(p.name, { type: it.type === 'spell' ? 'spell' : 'item', id: Number(it.id), name: it.name, profession: p.name });
+      craftsKeys.add((it.type === 'spell' ? 'spell' : 'item') + ':' + Number(it.id));
     });
   });
 
@@ -242,7 +259,123 @@ function bzLoadCatalog_() {
       add(String(r[4]), { type: String(r[1]) === 'spell' ? 'spell' : 'item', id: Number(r[2]), name: String(r[3]), profession: String(r[4]) });
     }
   }
-  return { byName: byName, byKey: byKey, professions: professions };
+  return { byName: byName, byKey: byKey, professions: professions, craftsKeys: craftsKeys };
+}
+
+// Fills the "Blizzard Items" tab for items not yet in it. Returns how many were added.
+function bzItemDetails_(items) {
+  const sh = bzTab_(BZ_ITEMS_TAB, ['Item ID', 'Item Name', 'Profession', 'Quality', 'Group', 'BoP', 'Looked up']);
+  const have = new Set(sh.getDataRange().getValues().slice(1).map(function (r) { return Number(r[0]) + '|' + r[2]; }));
+  const missing = items.filter(function (it) { return !have.has(it.id + '|' + it.profession); });
+  const now = new Date();
+  const newRows = [];
+  for (let i = 0; i < missing.length; i += BZ_BATCH) {
+    const chunk = missing.slice(i, i + BZ_BATCH);
+    const res = bzGetAll_(chunk.map(function (it) { return '/data/wow/item/' + it.id; }), BZ_STATIC_NAMESPACE);
+    chunk.forEach(function (it, j) {
+      const d = res[j].code === 200 ? res[j].data : null;
+      if (!d) return; // tried again next run
+      newRows.push([it.id, d.name || '', it.profession, bzQuality_(d), bzGroup_(it.profession, d), bzIsBop_(d), now]);
+    });
+  }
+  if (newRows.length) sh.getRange(sh.getLastRow() + 1, 1, newRows.length, 7).setValues(newRows);
+  return newRows.length;
+}
+
+function bzQuality_(d) {
+  const t = d.quality && d.quality.type;
+  const q = { POOR: 0, COMMON: 1, UNCOMMON: 2, RARE: 3, EPIC: 4, LEGENDARY: 5, ARTIFACT: 6, HEIRLOOM: 7 }[t];
+  return q == null ? 1 : q;
+}
+
+function bzIsBop_(d) {
+  return !!(d.preview_item && d.preview_item.binding && d.preview_item.binding.type === 'ON_ACQUIRE');
+}
+
+// Same grouping rules as scripts/refresh-recipes.mjs, using Blizzard's item data.
+const BZ_INV = { HEAD: 1, NECK: 2, SHOULDER: 3, BODY: 4, CHEST: 5, WAIST: 6, LEGS: 7, FEET: 8, WRIST: 9, HAND: 10, FINGER: 11,
+  TRINKET: 12, WEAPON: 13, SHIELD: 14, RANGED: 15, CLOAK: 16, TWOHWEAPON: 17, BAG: 18, TABARD: 19, ROBE: 20,
+  WEAPONMAINHAND: 21, WEAPONOFFHAND: 22, HOLDABLE: 23, AMMO: 24, THROWN: 25, RANGEDRIGHT: 26, QUIVER: 27, RELIC: 28 };
+const BZ_SLOT = { 1: 'Head', 2: 'Neck', 3: 'Shoulders', 4: 'Shirts', 5: 'Chest', 20: 'Chest', 6: 'Waist', 7: 'Legs', 8: 'Feet', 9: 'Wrists', 10: 'Hands', 11: 'Rings', 12: 'Trinkets', 16: 'Cloaks' };
+const BZ_MERGE = {
+  alchemy: { 'Stones & Oils': 'Oils & Dyes', 'Other Gear': 'Other', Materials: 'Other' },
+  blacksmithing: { 'Item Enhancements': 'Stones & Enhancements', 'Stones & Oils': 'Stones & Enhancements', Shields: 'Weapons' },
+  enchanting: { Leather: 'Materials' },
+  engineering: { Waist: 'Wearables', Feet: 'Wearables', Cloaks: 'Wearables', Neck: 'Wearables', Shields: 'Wearables', Weapons: 'Guns', 'Item Enhancements': 'Scopes', 'Stones & Oils': 'Other' },
+  leatherworking: { Bags: 'Quivers & Pouches' },
+};
+const BZ_FOOD = [['stamina', 'Stamina'], ['spirit', 'Spirit'], ['strength', 'Strength'], ['agility', 'Agility'], ['intellect', 'Intellect'],
+  ['attack power', 'Attack Power'], ['spell damage', 'Spell Power'], ['spell power', 'Spell Power'], ['damage and healing', 'Spell Power'],
+  ['healing', 'Healing'], ['mana every', 'Mana Regen'], ['mana per', 'Mana Regen'], ['fishing', 'Profession Skill'],
+  ['herbalism', 'Profession Skill'], ['skinning', 'Profession Skill'], ['mining', 'Profession Skill'], ['resist', 'Resistance'],
+  ['critical', 'Crit & Hit'], ['hit', 'Crit & Hit'], ['armor', 'Other Buffs'], ['speed', 'Other Buffs']];
+
+function bzFoodGroup_(text) {
+  const t = String(text || '').toLowerCase();
+  if (t.indexOf('well fed') >= 0) {
+    const buff = t.split('well fed')[1];
+    let best = null;
+    BZ_FOOD.forEach(function (f) { const i = buff.indexOf(f[0]); if (i >= 0 && (!best || i < best[0])) best = [i, f[1]]; });
+    return best ? best[1] : 'Other Buffs';
+  }
+  if (t.indexOf('restores') >= 0 && t.indexOf('mana') >= 0) return 'Drinks (Mana)';
+  if (t.indexOf('restores') >= 0 && t.indexOf('health') >= 0) return 'Health Only';
+  return 'Special Effects';
+}
+
+function bzGroup_(profession, d) {
+  const prof = String(profession).toLowerCase();
+  const g = bzRawGroup_(prof, d);
+  return (BZ_MERGE[prof] && BZ_MERGE[prof][g]) || g;
+}
+
+function bzRawGroup_(prof, d) {
+  if (d.id >= 279940 && d.id <= 279999) return 'Campsite';
+  const pi = d.preview_item || {};
+  if (prof === 'cooking') {
+    const text = (pi.spells || []).map(function (s) { return s.description || ''; }).join(' ');
+    return bzFoodGroup_(text);
+  }
+  const cl = d.item_class ? d.item_class.id : -1;
+  const sub = d.item_subclass ? d.item_subclass.id : -1;
+  const slot = d.inventory_type ? BZ_INV[d.inventory_type.type] || 0 : 0;
+  const name = String(d.name || '');
+  // Name rules where Wowhead's grouping differs from Blizzard's item type
+  if (prof === 'engineering' && /scope/i.test(name)) return 'Scopes';
+  if (prof === 'enchanting' && /\boil\b/i.test(name)) return 'Stones & Oils';
+  if (prof === 'alchemy' && /^(essence of|living essence|elemental fire|arcanite bar|transmute)/i.test(name)) return 'Transmutes';
+  if (cl === 2) {
+    if (prof === 'enchanting') return 'Wands & Staves';
+    if (prof === 'engineering' && slot === 15) return 'Guns';
+    if (slot === 25) return 'Tools';
+    return 'Weapons';
+  }
+  if (cl === 4) {
+    if (sub === 6) return 'Shields';
+    if (slot === 23 || slot === 28) return 'Relics & Off-hands';
+    if (prof === 'engineering') { if (slot === 1) return 'Goggles & Helmets'; if (slot === 12) return 'Trinkets'; }
+    return BZ_SLOT[slot] || 'Other Gear';
+  }
+  if (cl === 1) return 'Bags';
+  if (cl === 11) return 'Quivers & Pouches';
+  if (cl === 6) return 'Ammo';
+  if (cl === 0) {
+    const c = { 1: 'Potions', 2: 'Elixirs', 3: 'Flasks', 5: 'Food & Drink', 0: 'Explosives', 14: 'Gadgets' }[sub];
+    if (c) return c;
+    if (sub === 6) return prof === 'leatherworking' ? 'Armor Kits & Enhancements' : 'Item Enhancements';
+    return 'Other';
+  }
+  if (cl === 7) {
+    if (name.indexOf('Transmute') === 0) return 'Transmutes';
+    if (prof === 'engineering') return sub === 2 ? 'Explosives' : 'Parts';
+    if (prof === 'enchanting' && sub === 12) return 'Rods';
+    if (sub === 5) return 'Cloth';
+    if (sub === 6) return 'Leather';
+    if (prof === 'alchemy' && sub === 11) return 'Oils & Dyes';
+    return 'Materials';
+  }
+  if (cl === 15) return { 2: 'Pets', 3: 'Fireworks' }[sub] || 'Gadgets';
+  return 'Other';
 }
 
 // Blizzard recipe ID -> { itemId, itemName }. Answers are saved in the "Blizzard Recipes" tab,
@@ -292,7 +425,7 @@ function bzWriteReport_(report, info) {
     ['Last run', Utilities.formatDate(info.started, tz, 'yyyy-MM-dd HH:mm') + (info.dryRun ? '  (dry run, no names changed)' : ''), '', '', '', '', ''],
     ['Guild members', info.members + ' total, ' + info.checked + ' at level ' + BZ_MIN_LEVEL + '+', '', '', '', '', ''],
     ['Names', info.dryRun ? 'not changed' : info.added + ' added, ' + info.removed + ' removed', '', '', '', '', ''],
-    ['New items', info.newItems + ' recipes not in crafts.json' + (info.dryRun ? ' (would be added)' : ' (added to the site under "Other")'), '', '', '', '', ''],
+    ['New items', info.newItems + ' recipes not in crafts.json' + (info.dryRun ? ' (would be added)' : ' added; details looked up for ' + info.detailed + ' items'), '', '', '', '', ''],
     ['Character', 'Level', 'Status', 'Professions (skill)', 'Recipes matched', 'New items from Blizzard', 'Could not match'],
   ];
   report.sort(function (a, b) {
