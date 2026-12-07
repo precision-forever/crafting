@@ -31,6 +31,8 @@ const BZ_CRAFTERS_TAB = 'Crafters';
 const BZ_REPORT_TAB = 'Blizzard Sync';
 const BZ_RECIPES_TAB = 'Blizzard Recipes';   // cache: Blizzard recipe ID -> crafted item
 const BZ_STATIC_NAMESPACE = 'static-forever-' + BZ_REGION;
+const BZ_CHECK_TAB = 'Blizzard Check';       // every crafts.json item as Blizzard sees it (quality, BoP), re-checked after patches
+const BZ_TIME_BUDGET_MS = 4.5 * 60 * 1000;    // Apps Script stops at 6 minutes: the check picks up next run if it runs out
 const BZ_ITEMS_TAB = 'Blizzard Items';       // quality, group and BoP for items not in crafts.json (sent to the site by Code.gs)
 // Profession abilities Blizzard lists as recipes that aren't crafts (left out of the report)
 const BZ_IGNORE_RECIPES = ['disenchant'];
@@ -204,6 +206,10 @@ function bzSync_(dryRun) {
     detailed = bzItemDetails_(Array.from(extra.values()));
   }
 
+  // 5c. Check crafts.json items against Blizzard; where quality or BoP differ, the site uses Blizzard's
+  let check = null;
+  if (!dryRun) check = bzCheckCrafts_(catalog.craftsItems, started);
+
   // 6. Record the sync time for the site's footer (Settings tab, A3:B3)
   if (!dryRun) {
     const settings = bzTab_('Settings', []);
@@ -214,7 +220,7 @@ function bzSync_(dryRun) {
   // 7. Report
   bzWriteReport_(report, {
     started: started, dryRun: dryRun, members: (roster.data.members || []).length,
-    checked: members.length, added: added, removed: removed, newItems: newItems.size, detailed: detailed,
+    checked: members.length, added: added, removed: removed, newItems: newItems.size, detailed: detailed, check: check,
   });
   const summary = (dryRun ? '[Dry run] ' : '') + 'Checked ' + members.length + ' characters. Added ' +
     added + ', removed ' + removed + ', new items ' + newItems.size + '. See the "' + BZ_REPORT_TAB + '" tab.';
@@ -232,6 +238,7 @@ function bzLoadCatalog_() {
   const byName = new Map();
   const byKey = new Map(); // "profession|type:id" -> item
   const craftsKeys = new Set(); // "type:id" from crafts.json only
+  const craftsItems = [];       // crafted items in crafts.json, with Wowhead's quality and BoP
   const professions = new Set();
   const add = function (prof, it) {
     if (!byKey.has(prof + '|' + it.type + ':' + it.id)) byKey.set(prof + '|' + it.type + ':' + it.id, it);
@@ -246,6 +253,7 @@ function bzLoadCatalog_() {
     (p.items || []).forEach(function (it) {
       add(p.name, { type: it.type === 'spell' ? 'spell' : 'item', id: Number(it.id), name: it.name, profession: p.name });
       craftsKeys.add((it.type === 'spell' ? 'spell' : 'item') + ':' + Number(it.id));
+      if (it.type !== 'spell') craftsItems.push({ id: Number(it.id), name: it.name, profession: p.name, quality: it.quality == null ? 1 : it.quality, bop: !!it.bop, group: it.group || 'Other' });
     });
   });
 
@@ -259,7 +267,7 @@ function bzLoadCatalog_() {
       add(String(r[4]), { type: String(r[1]) === 'spell' ? 'spell' : 'item', id: Number(r[2]), name: String(r[3]), profession: String(r[4]) });
     }
   }
-  return { byName: byName, byKey: byKey, professions: professions, craftsKeys: craftsKeys };
+  return { byName: byName, byKey: byKey, professions: professions, craftsKeys: craftsKeys, craftsItems: craftsItems };
 }
 
 // Fills the "Blizzard Items" tab for items not yet in it. Returns how many were added.
@@ -280,6 +288,82 @@ function bzItemDetails_(items) {
   }
   if (newRows.length) sh.getRange(sh.getLastRow() + 1, 1, newRows.length, 7).setValues(newRows);
   return newRows.length;
+}
+
+// Blizzard's static data version, like "static-1.60.1_70399-forever-us". It changes with game patches.
+function bzStaticVersion_() {
+  const r = bzGet_('/data/wow/profession/index', BZ_STATIC_NAMESPACE);
+  const href = r.data && r.data._links && r.data._links.self && r.data._links.self.href || '';
+  const m = href.match(/namespace=([^&]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+// Checks crafts.json items against Blizzard and records where quality or Bind on Pickup differ.
+// Each item is looked up once per Blizzard data version, so after the first run only patches cost anything.
+function bzCheckCrafts_(craftsItems, started) {
+  const version = bzStaticVersion_();
+  const sh = bzTab_(BZ_CHECK_TAB, ['Item ID', 'Item Name', 'Found', 'Quality', 'BoP', 'Data version', 'Looked up']);
+  const cache = new Map();
+  sh.getDataRange().getValues().slice(1).forEach(function (r) {
+    if (r[0]) cache.set(Number(r[0]), { found: r[2] === true || String(r[2]).toUpperCase() === 'TRUE', quality: Number(r[3]), bop: r[4] === true || String(r[4]).toUpperCase() === 'TRUE', version: String(r[5]), name: String(r[1]), when: r[6] });
+  });
+
+  const ids = [];
+  const seen = new Set();
+  craftsItems.forEach(function (it) { if (!seen.has(it.id)) { seen.add(it.id); ids.push(it.id); } });
+  const todo = ids.filter(function (id) { const c = cache.get(id); return !c || c.version !== version; });
+
+  let thisRun = 0;
+  const now = new Date();
+  const CHECK_BATCH = 10; // smaller batches with a pause: Blizzard rate-limits bursts
+  for (let i = 0; i < todo.length; i += CHECK_BATCH) {
+    if (Date.now() - started.getTime() > BZ_TIME_BUDGET_MS) break;
+    if (i) Utilities.sleep(150);
+    const chunk = todo.slice(i, i + CHECK_BATCH);
+    const res = bzGetAll_(chunk.map(function (id) { return '/data/wow/item/' + id; }), BZ_STATIC_NAMESPACE);
+    chunk.forEach(function (id, j) {
+      const r = res[j];
+      if (r.code === 200 && r.data) {
+        cache.set(id, { found: true, quality: Math.max(1, bzQuality_(r.data)), bop: bzIsBop_(r.data), version: version, name: r.data.name || '', when: now });
+      } else if (r.code === 404) {
+        cache.set(id, { found: false, quality: '', bop: '', version: version, name: '', when: now });
+      } else return; // error: try again next run
+      thisRun++;
+    });
+  }
+
+  // Save the cache
+  const rows = [];
+  cache.forEach(function (c, id) { rows.push([id, c.name, c.found, c.quality, c.bop, c.version, c.when]); });
+  sh.clearContents();
+  sh.getRange(1, 1, 1, 7).setValues([['Item ID', 'Item Name', 'Found', 'Quality', 'BoP', 'Data version', 'Looked up']]);
+  if (rows.length) sh.getRange(2, 1, rows.length, 7).setValues(rows);
+
+  // Where Blizzard disagrees with Wowhead, put Blizzard's values in the Blizzard Items tab (Code.gs sends them to the site).
+  const overrides = [];
+  const differ = [];
+  craftsItems.forEach(function (it) {
+    const c = cache.get(it.id);
+    if (!c || !c.found || c.version !== version) return;
+    const wq = Math.max(1, it.quality);
+    if (c.quality !== wq || c.bop !== it.bop) {
+      overrides.push([it.id, it.name, it.profession, c.quality, it.group, c.bop, now]);
+      const what = [];
+      if (c.quality !== wq) what.push('quality ' + wq + ' -> ' + c.quality);
+      if (c.bop !== it.bop) what.push(c.bop ? 'BoP' : 'not BoP');
+      differ.push(it.name + ' (' + what.join(', ') + ')');
+    }
+  });
+  const items = bzTab_(BZ_ITEMS_TAB, ['Item ID', 'Item Name', 'Profession', 'Quality', 'Group', 'BoP', 'Looked up']);
+  const craftsIds = new Set(ids);
+  const keep = items.getDataRange().getValues().slice(1).filter(function (r) { return r[0] && !craftsIds.has(Number(r[0])); }); // items not in crafts.json
+  const all = keep.concat(overrides);
+  items.clearContents();
+  items.getRange(1, 1, 1, 7).setValues([['Item ID', 'Item Name', 'Profession', 'Quality', 'Group', 'BoP', 'Looked up']]);
+  if (all.length) items.getRange(2, 1, all.length, 7).setValues(all);
+
+  const checked = ids.filter(function (id) { const c = cache.get(id); return c && c.version === version; }).length;
+  return { total: ids.length, checked: checked, thisRun: thisRun, remaining: ids.length - checked, differ: differ, version: version };
 }
 
 function bzQuality_(d) {
@@ -426,6 +510,11 @@ function bzWriteReport_(report, info) {
     ['Guild members', info.members + ' total, ' + info.checked + ' at level ' + BZ_MIN_LEVEL + '+', '', '', '', '', ''],
     ['Names', info.dryRun ? 'not changed' : info.added + ' added, ' + info.removed + ' removed', '', '', '', '', ''],
     ['New items', info.newItems + ' recipes not in crafts.json' + (info.dryRun ? ' (would be added)' : ' added; details looked up for ' + info.detailed + ' items'), '', '', '', '', ''],
+    ['Blizzard check', !info.check ? 'not run (dry run)' :
+      info.check.checked + ' of ' + info.check.total + ' crafted items checked against Blizzard (' + info.check.thisRun + ' this run' +
+      (info.check.remaining ? ', ' + info.check.remaining + ' left for next run' : '') + '). ' +
+      (info.check.differ.length ? info.check.differ.length + ' differ from Wowhead, site uses Blizzard: ' + info.check.differ.join('; ').slice(0, 40000) : 'All match Wowhead.'),
+      '', '', '', '', ''],
     ['Character', 'Level', 'Status', 'Professions (skill)', 'Recipes matched', 'New items from Blizzard', 'Could not match'],
   ];
   report.sort(function (a, b) {
@@ -436,9 +525,9 @@ function bzWriteReport_(report, info) {
   });
   const all = top.concat(rows);
   sh.getRange(1, 1, all.length, 7).setValues(all);
-  sh.getRange(1, 1, 4, 1).setFontWeight('bold');
-  sh.getRange(5, 1, 1, 7).setFontWeight('bold');
-  sh.setFrozenRows(5);
+  sh.getRange(1, 1, 5, 1).setFontWeight('bold');
+  sh.getRange(6, 1, 1, 7).setFontWeight('bold');
+  sh.setFrozenRows(6);
 }
 
 // ---------- Blizzard API ----------

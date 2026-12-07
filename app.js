@@ -267,6 +267,13 @@ function buildProfessions() {
   }));
   const byKey = new Map();
   profs.forEach((p) => p.items.forEach((it) => byKey.set(keyOf(it.type, it.id), it)));
+  // Where Blizzard's quality or Bind on Pickup differs from Wowhead's, use Blizzard's (found by the guild sync)
+  if (state.itemDetails) {
+    profs.forEach((p) => p.items.forEach((it) => {
+      const det = it.type === "item" && state.itemDetails.get(`${p.name.toLowerCase()}|${it.id}`);
+      if (det) { it.quality = det.quality; it.bop = !!det.bop; }
+    }));
+  }
 
   const pendingRows = [...adding.values()].map((r) => ({ ...r, pending: true }));
   for (const r of [...state.rows, ...pendingRows]) {
