@@ -1,5 +1,13 @@
-// Rebuilds data/crafts.json from Wowhead's WoW Forever data.
-// Run daily by .github/workflows/refresh-recipes.yml. Needs Node 20+.
+// Rebuilds data/crafts.json from Wowhead's WoW Forever data. Needs Node 20+.
+//
+// Incremental by default: it loads each profession's three list pages (21 pages in all),
+// keeps what data/crafts.json already knows about existing recipes (source, reputation,
+// Bind on Pickup, group, quality, Merchant's Favor), and only looks up details for recipes
+// that are new. Skill levels and the recipe list itself always come fresh from the lists.
+// Run with --full to look everything up again (about 2,000 requests; Wowhead may block that).
+//
+// It goes slowly (one request at a time with a pause between) and stops without writing
+// anything if Wowhead pushes back (HTTP 403, 405 or 429). It never retries past that.
 //
 // For every profession it reads:
 //   - the profession's recipe (spell) list        -> what can be crafted, skill level
@@ -28,21 +36,43 @@ const PROFS = [
   { id: "cooking", name: "Cooking", icon: "inv_misc_food_15", group: "secondary-skills", filter: 3 },
 ];
 const SKIP = new Set(["Disenchant"]);
+const FULL = (globalThis.process?.argv || []).includes("--full");
+const PAGE_GAP = 1500; // ms between www.wowhead.com pages
+const TIP_GAP = 400;   // ms between tooltip requests
+const stats = { requests: 0, looked: 0 };
 
 /* ---------- fetching ---------- */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function get(url, tries = 3) {
-  for (let i = 1; ; i++) {
-    try {
-      const res = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "en-US,en;q=0.9" } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.text();
-    } catch (e) {
-      if (i >= tries) throw new Error(`${url}: ${e.message}`);
-      await sleep(1500 * i);
+// One request at a time, with a pause between. If Wowhead pushes back, stop for good.
+let queue = Promise.resolve();
+class Pushback extends Error {}
+function get(url, tries = 2) {
+  const run = async () => {
+    const isTip = url.startsWith("https://nether.");
+    for (let i = 1; ; i++) {
+      await sleep(isTip ? TIP_GAP : PAGE_GAP);
+      stats.requests++;
+      let res;
+      try {
+        res = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "en-US,en;q=0.9" } });
+      } catch (e) {
+        if (i >= tries) throw new Error(`${url}: ${e.message}`);
+        continue; // network hiccup: one quiet retry
+      }
+      if ([202, 403, 405, 429].includes(res.status)) {
+        throw new Pushback(`Wowhead pushed back (HTTP ${res.status}) on ${url}. Stopping without changes. Try again later.`);
+      }
+      if (!res.ok) {
+        if (i >= tries) throw new Error(`${url}: HTTP ${res.status}`);
+        continue;
+      }
+      return res.text();
     }
-  }
+  };
+  const p = queue.then(run, run);
+  queue = p.catch(() => {});
+  return p;
 }
 
 // Wowhead pages embed lists as `var listviewX = [...];` (JS, not always strict JSON)
@@ -58,7 +88,7 @@ async function listview(path, name) {
 }
 
 async function tooltip(id) {
-  try { return JSON.parse(await get(TIP(id))); } catch { return null; }
+  try { return JSON.parse(await get(TIP(id))); } catch (e) { if (e instanceof Pushback) throw e; return null; }
 }
 
 // Alliance vendors at the Azeroth Commerce Authority camp. Only the Alliance
@@ -66,8 +96,9 @@ async function tooltip(id) {
 const MF_VENDORS = [256729, 256730, 256731, 256732, 256733, 256734, 256735]; // Nina Surefire, Stondry Darkhammer, Kalsey Sanden, Alynsia, Fritz Fizzle, Daniel Stitchsong, Mivin Shadowweave
 const MERCHANTS_FAVOR = 3402;
 
-// Returns Map("i<itemID>" | "s<spellID>" -> { vendor, mf }) for every recipe those vendors sell
-async function merchantFavor(known) {
+// Returns Map("i<itemID>" | "s<spellID>" -> { vendor, mf }) for every recipe those vendors sell.
+// With onlyNames, only recipes whose name matches one of those (new recipes) are looked up.
+async function merchantFavor(known, onlyNames) {
   const out = new Map();
   for (const npc of MF_VENDORS) {
     const html = await get(`${BASE}/npc=${npc}`);
@@ -80,7 +111,8 @@ async function merchantFavor(known) {
       if (html[e] === "[") depth++;
       else if (html[e] === "]" && --depth === 0) break;
     }
-    const rows = JSON.parse(html.slice(j, e + 1)).filter((r) => r.classs === 9);
+    let rows = JSON.parse(html.slice(j, e + 1)).filter((r) => r.classs === 9);
+    if (onlyNames) rows = rows.filter((r) => onlyNames.has(teaches(r.name)));
     const tips = await pool(rows, 8, (r) => tooltip(r.id));
     rows.forEach((r, k) => {
       const tt = tips[k]?.tooltip || "";
@@ -102,6 +134,10 @@ async function pool(items, n, fn) {
   }));
   return out;
 }
+
+// "Pattern: Nightscape Cloak" -> "nightscape cloak" (the recipe a pattern most likely teaches)
+// (Wowhead list names can start with a quality digit, like "3Pattern: ...")
+const teaches = (name) => String(name || "").replace(/^\d/, "").replace(/^(Pattern|Formula|Recipe|Plans|Schematic|Manual|Design|Book|Tome): /i, "").trim().toLowerCase();
 
 const plain = (html) => (html || "").replace(/<br\s*\/?>/g, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
 
@@ -133,7 +169,7 @@ function pageList(html, id) {
 
 async function pagePairs(r) {
   let html = "";
-  try { html = await get(`${BASE}/item=${r.id}`); } catch { return null; }
+  try { html = await get(`${BASE}/item=${r.id}`); } catch (e) { if (e instanceof Pushback) throw e; return null; }
   const pairs = [];
   for (const c of r.source || []) {
     if (c === 5) {
@@ -241,19 +277,28 @@ function itemGroup(prof, it, info, foodText) {
 }
 
 /* ---------- build ---------- */
-async function buildProfession(p) {
+async function buildProfession(p, prev) {
   const spells = await listview(`/spells/${p.group}/${p.id}`, "listviewspells");
   const recipes = await listview(`/items/recipes/${p.id}`, "listviewitems");
   const crafted = await listview(`/items?filter=86;${p.filter};0`, "listviewitems");
   const info = new Map(crafted.map((x) => [x.id, [x.classs, x.subclass, x.slot || 0, x.quality]]));
 
+  // Incremental: which recipes in the list aren't in data/crafts.json yet?
+  const keyOf = (s) => (s.creates ? "item:" + s.creates[0] : "spell:" + s.id);
+  const isNew = (s) => FULL || !prev.has(keyOf(s));
+  const newNames = new Set(spells.filter((s) => (s.creates || p.id === "enchanting") && isNew(s)).map((s) => (s.displayName || s.name).toLowerCase()));
+  // Only look at patterns that could teach a new recipe
+  const toCheck = FULL ? recipes : recipes.filter((r) => newNames.has(teaches(r.name)));
+
   // Recipes whose NPC names can't be matched to their sources from the list alone
-  const unclear = recipes.filter((r) => (r.source || []).length !== (r.sourcemore || []).length && (r.source || []).some((c) => c === 2 || c === 5));
-  const fixed = await pool(unclear, 4, pagePairs);
+  const unclear = toCheck.filter((r) => (r.source || []).length !== (r.sourcemore || []).length && (r.source || []).some((c) => c === 2 || c === 5));
+  const fixed = await pool(unclear, 1, pagePairs);
   unclear.forEach((r, i) => { if (fixed[i]) r.pairs = fixed[i]; });
 
   // Which recipe does each pattern teach, and does it need reputation?
-  const tips = await pool(recipes, 8, (r) => tooltip(r.id));
+  const tips = new Array(recipes.length);
+  const checkTips = await pool(toCheck, 1, (r) => tooltip(r.id));
+  toCheck.forEach((r, i) => { tips[recipes.indexOf(r)] = checkTips[i]; });
   const bySpell = new Map();
   recipes.forEach((r, i) => {
     const html = tips[i]?.tooltip || "";
@@ -278,6 +323,17 @@ async function buildProfession(p) {
     const key = it.type + it.id + it.name;
     if (seen.has(key)) continue;
     seen.add(key);
+    const old = !FULL && prev.get(it.type + ":" + it.id);
+    if (old) {
+      // Known recipe: keep what we already found, refresh skill and (for items) quality from the lists
+      for (const f of ["source", "mf", "rep", "group", "bop"]) if (old[f] !== undefined) it[f] = old[f];
+      const q = it.type === "item" ? info.get(it.id)?.[3] : null;
+      it.quality = Number.isInteger(q) ? Math.max(1, q) : (old.quality ?? 1);
+      it.known = true;
+      items.push(it);
+      continue;
+    }
+    stats.looked++;
     const src = sourceText([...codes].sort((a, b) => (a === 6 ? -1 : b === 6 ? 1 : a - b)), linked.flatMap((l) => sourcePairs(l.r)));
     if (src) it.source = src;
     const rep = linked.map((l) => l.rep).find(Boolean);
@@ -290,22 +346,23 @@ async function buildProfession(p) {
 
   // Bind on Pickup: read from the crafted item's own tooltip (not the recipe's),
   // so BoE items with a BoP recipe stay visible on the site
-  const bindTips = await pool(items, 8, (it) => (it.type === "item" ? tooltip(it.id) : null));
-  items.forEach((it, i) => { if (/Binds when picked up|Soulbound/.test(bindTips[i]?.tooltip || "")) it.bop = true; });
-
-  // Cooking groups come from each food's effect text
+  // (one tooltip per new crafted item; it's also used for cooking groups)
+  const fresh = items.filter((it) => !it.known);
+  const itemTips = await pool(fresh, 1, (it) => (it.type === "item" ? tooltip(it.id) : null));
   const food = new Map();
-  if (p.id === "cooking") {
-    const ft = await pool(items, 8, (it) => tooltip(it.id));
-    items.forEach((it, i) => food.set(it.id, plain(ft[i]?.tooltip)));
-  }
-  for (const it of items) {
+  fresh.forEach((it, i) => {
+    const tt = itemTips[i]?.tooltip || "";
+    if (/Binds when picked up|Soulbound/.test(tt)) it.bop = true;
+    if (p.id === "cooking") food.set(it.id, plain(tt));
+  });
+  for (const it of fresh) {
     const g = itemGroup(p.id, it, info.get(it.id), food.get(it.id));
     it.group = MERGE[p.id]?.[g] || g;
   }
+  for (const it of items) delete it.known;
 
   items.sort((a, b) => a.skill - b.skill || a.name.localeCompare(b.name));
-  return { id: p.id, name: p.name, icon: p.icon, items, spellCount: spells.length };
+  return { id: p.id, name: p.name, icon: p.icon, items, spellCount: spells.length, newNames: fresh.map((it) => it.name.toLowerCase()) };
 }
 
 function format(profs) {
@@ -322,9 +379,15 @@ function format(profs) {
 async function main() {
   const before = JSON.parse(fs.readFileSync(OUT, "utf8"));
   const beforeCount = Object.fromEntries(before.professions.map((p) => [p.id, p.items.length]));
+  // What data/crafts.json already knows, per profession: "type:id" -> item
+  const prevBy = Object.fromEntries(before.professions.map((p) => [p.id, new Map(p.items.map((it) => [(it.type || "item") + ":" + it.id, it]))]));
+  console.log(FULL ? "Full refresh: looking up every recipe." : "Incremental refresh: only new recipes get looked up.");
   const profs = [];
+  const allNew = new Set();
   for (const p of PROFS) {
-    const built = await buildProfession(p);
+    const built = await buildProfession(p, prevBy[p.id] || new Map());
+    built.newNames.forEach((n) => allNew.add(n));
+    console.log(`  ${p.name}: ${built.newNames.length} new${built.newNames.length ? " (" + built.newNames.slice(0, 5).join(", ") + (built.newNames.length > 5 ? ", ..." : "") + ")" : ""}`);
     const prev = beforeCount[p.id] || 0;
     console.log(`${p.name}: ${built.items.length} recipes (was ${prev}), ${built.items.filter((i) => i.rep).length} need rep, ${built.items.filter((i) => !i.source).length} unknown source`);
     // Safety: a blocked or broken page shows up as an empty or much smaller list
@@ -333,10 +396,12 @@ async function main() {
       process.exit(1);
     }
     delete built.spellCount;
+    delete built.newNames;
     profs.push(built);
   }
   const known = new Set(profs.flatMap((p) => p.items.map((it) => (it.type === "item" ? "i" : "s") + it.id)));
-  const favor = await merchantFavor(known);
+  // Merchant's Favor vendors: skipped when nothing is new (known recipes keep their cost)
+  const favor = FULL ? await merchantFavor(known) : allNew.size ? await merchantFavor(known, allNew) : new Map();
   console.log(`Merchant's Favor vendors: ${favor.size} recipes`);
   for (const p of profs) {
     for (const it of p.items) {
@@ -352,10 +417,13 @@ async function main() {
   fs.writeFileSync(OUT, text);
   fs.writeFileSync("data/refresh.json", JSON.stringify({
     checked: new Date().toISOString(),
+    mode: FULL ? "full" : "incremental",
+    requests: stats.requests,
+    newRecipes: [...allNew],
     changed,
     recipes: Object.fromEntries(profs.map((p) => [p.name, p.items.length])),
   }, null, 2) + "\n");
-  console.log(`Wrote ${OUT}: ${profs.reduce((n, p) => n + p.items.length, 0)} recipes (${changed ? "changed" : "no changes"}).`);
+  console.log(`Wrote ${OUT}: ${profs.reduce((n, p) => n + p.items.length, 0)} recipes (${changed ? "changed" : "no changes"}), ${allNew.size} new, ${stats.requests} requests to Wowhead.`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
