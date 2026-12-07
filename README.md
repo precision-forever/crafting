@@ -15,6 +15,7 @@ Crafters are synced from Blizzard for level 60 guild members (see "Guild sync fr
 - A Google Apps Script web app (`apps-script/Code.gs`) sits between the site and the Sheet. Its URL is `API_URL` at the top of `app.js`.
 - **Hiding people:** put a character's first and last name in the "Excluded" tab. Code.gs leaves them out of what it sends the site and won't let them add names. Their rows stay in the Crafters tab, so deleting the row in Excluded brings them back right away.
 - **Guild sync from Blizzard:** `apps-script/BlizzardSync.gs` reads the Precision roster and every level 60 member's known recipes from Blizzard's WoW Forever API, and updates the Crafters tab. Recipes not in `data/crafts.json` are looked up by recipe ID and added under "Other". Run `syncFromBlizzard` (or the Precision menu in the Sheet). It needs `BLIZZARD_CLIENT_ID` and `BLIZZARD_CLIENT_SECRET` in Script Properties. Each run writes a report to the "Blizzard Sync" tab and its time to Settings B3.
+- **Skill cap:** recipes above skill 300 are hidden on the site (`MAX_SKILL` near the top of `buildProfessions` in `app.js`). They stay in `data/crafts.json`.
 - **Footer status:** the site shows when the guild was last synced (`lastSync` from the Apps Script) and when recipes were last refreshed from Wowhead (`data/refresh.json`, written by `scripts/refresh-recipes.mjs`).
 
 ### Changing the Apps Script

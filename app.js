@@ -247,10 +247,18 @@ const pendingKey = (item, name) => `${keyOf(item.type, item.id)}|${name.toLowerC
 // }
 
 /* ---------- Build the view: catalog + Sheet rows ---------- */
+// Recipes above this skill are hidden on the site
+const MAX_SKILL = 300;
+
 function buildProfessions() {
+  const hidden = new Set(); // items above MAX_SKILL, so their Sheet rows don't come back under "Other"
   const profs = state.catalog.professions.map((p) => ({
     ...p,
-    items: p.items.map((it) => ({
+    items: p.items.filter((it) => {
+      if ((it.skill || 0) <= MAX_SKILL) return true;
+      hidden.add(keyOf(it.type || "item", it.id));
+      return false;
+    }).map((it) => ({
       type: it.type || "item", id: it.id, name: it.name,
       skill: it.skill || 0, source: it.source || "", mf: it.mf || 0, rep: it.rep || "", group: it.group || "Other",
       quality: it.quality ?? 1, bop: !!it.bop, crafters: [],
@@ -262,6 +270,7 @@ function buildProfessions() {
   const pendingRows = [...adding.values()].map((r) => ({ ...r, pending: true }));
   for (const r of [...state.rows, ...pendingRows]) {
     const k = keyOf(r.type, r.id);
+    if (hidden.has(k)) continue;
     let item = byKey.get(k);
     if (!item) {
       // An item someone added that isn't in crafts.json yet
