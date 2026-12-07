@@ -22,7 +22,7 @@ const FEATURED_NAME = 'Frequently Requested';
 const FEATURED_HEADERS = ['Added', 'Type', 'Item ID'];
 const SETTINGS_NAME = 'Settings';
 const PROFESSIONS = ['Alchemy', 'Blacksmithing', 'Enchanting', 'Engineering', 'Leatherworking', 'Tailoring', 'Cooking'];
-const MAX_ROWS = 5000;
+const MAX_ROWS = 50000;
 const NAME_RULE = "Enter the character's first and last name (letters only, up to 50 characters).";
 
 function doGet() {
