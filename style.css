@@ -1064,14 +1064,14 @@ body.planning .items { border: 0 !important; border-radius: 0 !important; backgr
 /* Planner: on top, set apart from the lists, with its own look */
 .prof-btn.planner-btn {
   margin-bottom: 14px;
-  border: 1px solid rgba(240, 195, 90, .35);
-  background: linear-gradient(90deg, rgba(240, 195, 90, .10), rgba(240, 195, 90, .02));
+  border: 1px solid rgba(240, 195, 90, .18);
+  background: rgba(240, 195, 90, .04);
 }
-.prof-btn.planner-btn .all-icon { background: var(--gold); color: #1a1408; border-color: var(--gold); }
-.prof-btn.planner-btn:hover { border-color: var(--gold-dim); background: linear-gradient(90deg, rgba(240, 195, 90, .16), rgba(240, 195, 90, .04)); }
-.prof-btn.planner-btn.active { border-color: var(--gold); background: rgba(240, 195, 90, .16); color: var(--gold); }
+.prof-btn.planner-btn .all-icon { color: var(--gold); }
+.prof-btn.planner-btn:hover { border-color: rgba(240, 195, 90, .32); }
+.prof-btn.planner-btn.active { border-color: rgba(240, 195, 90, .45); }
 @media (max-width: 820px) {
-  .prof-row .prof-btn.planner-btn { margin-bottom: 0; margin-right: 10px; border-color: rgba(240, 195, 90, .45); }
+  .prof-row .prof-btn.planner-btn { margin-bottom: 0; margin-right: 10px; }
 }
 
 .plan-add-row { display: flex; gap: 10px; }
