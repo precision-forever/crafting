@@ -1083,3 +1083,6 @@ body.planning .items { border: 0 !important; border-radius: 0 !important; backgr
 .dialog.floating[open] { position: fixed; inset: 0; margin: auto; z-index: 1000; height: fit-content; max-height: calc(100vh - 32px); overflow: auto; }
 body.dialog-open::after { content: ""; position: fixed; inset: 0; z-index: 999; background: rgba(0, 0, 0, .6); backdrop-filter: blur(2px); }
 .plan-mail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+.plan-mail-name { padding: 0 2px; border: 0; border-bottom: 1px dashed var(--gold-dim); background: none; color: var(--gold); font: inherit; cursor: copy; }
+.plan-mail-name:hover { border-bottom-style: solid; }

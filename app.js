@@ -671,7 +671,12 @@ function renderPlanner() {
       copy.onclick = () => copyText(mailText(grp), copy);
       return el("div", { class: "plan-mail" },
       el("div", { class: "plan-mail-head" },
-        el("div", { class: "plan-mail-who" + (who ? "" : " none") }, who ? `Mail ${who}` : "No crafter picked yet"), copy),
+        who ? el("div", { class: "plan-mail-who" }, "Mail ",
+          (() => { const b = el("button", { type: "button", class: "plan-mail-name", title: "Click to copy the name" }, who);
+            b.onclick = () => { const was = b.textContent; navigator.clipboard.writeText(who).then(() => { b.textContent = "Name copied!"; }, () => { b.textContent = "Copy failed"; })
+              .finally(() => setTimeout(() => { b.textContent = was; }, 1500)); };
+            return b; })())
+          : el("div", { class: "plan-mail-who none" }, "No crafter picked yet"), copy),
       el("div", { class: "plan-mail-for" }, "for " + g.items.map(([n, q]) => `${q}× ${n}`).join(", ")),
       ...sortMats(g.mats).map(([id, n]) => el("div", { class: "plan-line" }, matLink(id, n)))); }));
 
