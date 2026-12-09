@@ -1075,3 +1075,6 @@ body.planning .items { border: 0 !important; border-radius: 0 !important; backgr
 .wowsims-skip { margin-top: 6px; opacity: .85; }
 .wowsims-skip a { text-decoration: none; }
 @media (max-width: 820px) { .plan-add-row { flex-direction: column; } }
+
+.plan-result-icon { width: 22px; height: 22px; flex: none; border-radius: 4px; border: 1px solid rgba(255, 255, 255, .12); background: var(--bg); }
+.plan-result-icon:not([src]) { visibility: hidden; }

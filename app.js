@@ -425,6 +425,19 @@ function wowsimsIds(text) {
   return { ids: [...new Set(ids)] };
 }
 
+// Icons for crafted items and enchants, from Wowhead's tooltip data (cached per item)
+const wowheadIcons = new Map();
+function itemIcon(it) {
+  const img = el("img", { class: "plan-result-icon", alt: "", loading: "lazy" });
+  const k = planKey(it);
+  if (!wowheadIcons.has(k)) {
+    wowheadIcons.set(k, fetch(`https://nether.wowhead.com/forever/tooltip/${it.type === "spell" ? "spell" : "item"}/${it.id}`)
+      .then((r) => (r.ok ? r.json() : null)).then((t) => t?.icon || null).catch(() => null));
+  }
+  wowheadIcons.get(k).then((icon) => { if (icon) img.src = ICON_URL(icon); else img.classList.add("none"); });
+  return img;
+}
+
 // Name and quality for items the site doesn't list, from Wowhead's tooltip data (cached)
 const wowheadNames = new Map();
 function skippedLink(id) {
@@ -556,6 +569,7 @@ function renderPlanner() {
     if (!found.length) results.append(el("div", { class: "plan-noresult" }, "No recipes match that."));
     for (const { it, p } of found) {
       results.append(el("button", { type: "button", class: "plan-result", onclick: () => { input.value = ""; results.hidden = true; addToPlan(it); } },
+        itemIcon(it),
         el("span", { class: `q${it.quality ?? 1}` }, it.name),
         it.bop ? el("span", { class: "tag tag-bop" }, "BoP") : null,
         el("span", { class: "plan-result-prof" }, p.name),
