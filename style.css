@@ -1078,3 +1078,7 @@ body.planning .items { border: 0 !important; border-radius: 0 !important; backgr
 
 .plan-result-icon { width: 22px; height: 22px; flex: none; border-radius: 4px; border: 1px solid rgba(255, 255, 255, .12); background: var(--bg); }
 .plan-result-icon:not([src]) { visibility: hidden; }
+
+/* Non-modal dialog that still looks modal (so Wowhead tooltips can appear above it) */
+.dialog.floating[open] { position: fixed; inset: 0; margin: auto; z-index: 1000; height: fit-content; max-height: calc(100vh - 32px); overflow: auto; }
+body.dialog-open::after { content: ""; position: fixed; inset: 0; z-index: 999; background: rgba(0, 0, 0, .6); backdrop-filter: blur(2px); }

@@ -441,9 +441,11 @@ function itemIcon(it) {
 // Name and quality for items the site doesn't list, from Wowhead's tooltip data (cached)
 const wowheadNames = new Map();
 function skippedLink(id) {
-  const link = el("a", { href: `${WOWHEAD}/item=${id}`, target: "_blank", rel: "noopener", class: "q1" }, `Item ${id}`);
+  // the name sits in its own span so Wowhead's icon (added inside the link) isn't wiped when the name arrives
+  const label = el("span", {}, `Item ${id}`);
+  const link = el("a", { href: `${WOWHEAD}/item=${id}`, target: "_blank", rel: "noopener", class: "q1" }, label);
   const known = mats?.items?.[id];
-  const apply = (name, quality) => { link.textContent = name; link.className = `q${quality ?? 1}`; };
+  const apply = (name, quality) => { label.textContent = name; link.className = `q${quality ?? 1}`; };
   if (known) { apply(known[0], known[1]); return link; }
   if (!wowheadNames.has(id)) {
     wowheadNames.set(id, fetch(`https://nether.wowhead.com/forever/tooltip/item/${id}`)
@@ -482,6 +484,8 @@ function openWowsims() {
     dlg.dataset.ready = "1";
     box.addEventListener("input", check);
     dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+    dlg.addEventListener("close", () => document.body.classList.remove("dialog-open"));
+    dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); dlg.close(); } });
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       check();
@@ -501,7 +505,10 @@ function openWowsims() {
   }
   box.value = ""; count.value = "1"; preview.replaceChildren();
   loadMats();
-  dlg.showModal();
+  // Not showModal(): a modal dialog sits in the browser's top layer, above Wowhead's tooltips
+  dlg.show();
+  dlg.classList.add("floating");
+  document.body.classList.add("dialog-open");
   box.focus();
 }
 
