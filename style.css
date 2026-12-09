@@ -950,6 +950,8 @@ body { padding-bottom: 44px; }
 
 /* ---------- Phones: two sideways-scrolling rows with visible "more" hints ---------- */
 @media (max-width: 820px) {
+  .layout > * { min-width: 0; }
+  .profs, .scroll-wrap { min-width: 0; max-width: calc(100% + 32px); }
   .scroll-wrap { position: relative; margin: 0 -16px; }
   .scroll-row, .profs .subnav {
     display: flex; flex-direction: row; gap: 6px;
