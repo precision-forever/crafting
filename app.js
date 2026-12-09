@@ -659,7 +659,7 @@ function renderPlanner() {
     }
     if (!plan.length) { $("#view-stats").replaceChildren("Plan what you need, then copy a shopping list and a mailing list"); return; }
     const { shop, mail } = totals(idx);
-    $("#view-stats").replaceChildren(`${plan.length} item${plan.length === 1 ? "" : "s"} · ${shop.size} different mats`);
+    $("#view-stats").replaceChildren();
 
     shopBody.replaceChildren(...(shop.size ? sortMats(shop).map(([id, n]) => el("div", { class: "plan-line" }, matLink(id, n)))
       : [el("p", { class: "muted" }, mats ? "Nothing to buy." : "Loading mats…")]));
