@@ -409,6 +409,74 @@ function addToPlan(item) {
   if (box) box.focus();
 }
 
+// WoWSims JSON export: every item ID under player.consumables (single IDs and lists)
+function wowsimsIds(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { return { error: "That isn't valid JSON. Copy the whole export from WoWSims." }; }
+  const cons = data?.player?.consumables || data?.consumables;
+  if (!cons || typeof cons !== "object") return { error: "No consumables found. Make sure it's the JSON export from WoWSims." };
+  const ids = [];
+  const walk = (v) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (typeof v === "number" && v > 0) ids.push(v);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(cons);
+  return { ids: [...new Set(ids)] };
+}
+
+function openWowsims() {
+  const dlg = $("#wowsims");
+  if (!dlg) return;
+  const form = dlg.querySelector("form");
+  const box = form.querySelector("[name=json]"), count = form.querySelector("[name=count]");
+  const preview = dlg.querySelector(".wowsims-preview");
+  const idx = planIndex();
+  let picked = [];
+  const check = () => {
+    picked = [];
+    if (!box.value.trim()) { preview.replaceChildren(); return; }
+    const r = wowsimsIds(box.value);
+    if (r.error) { preview.replaceChildren(el("span", { class: "warn" }, r.error)); return; }
+    const skipped = [];
+    for (const id of r.ids) {
+      const hit = idx.get("i" + id);
+      if (hit) picked.push(hit.item); else skipped.push(id);
+    }
+    preview.replaceChildren(
+      el("div", {}, picked.length ? `Adds ${picked.length}: ${picked.map((it) => it.name).join(", ")}` : "None of these are crafted by a profession on the site."),
+      skipped.length ? el("div", { class: "wowsims-skip" }, `Skipped ${skipped.length} that aren't crafted: `,
+        skipped.map((id, i) => [i ? ", " : "", el("a", { href: `${WOWHEAD}/item=${id}`, target: "_blank", rel: "noopener" }, `item ${id}`)])) : null,
+    );
+    refreshTooltips();
+  };
+  if (!dlg.dataset.ready) {
+    dlg.dataset.ready = "1";
+    box.addEventListener("input", check);
+    dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      check();
+      if (!picked.length) return;
+      const n = Math.max(1, parseInt(count.value, 10) || 1);
+      for (const it of picked) {
+        const k = planKey(it);
+        const have = plan.find((p) => p.k === k);
+        if (have) have.q = roundToCrafts(k, have.q + n);
+        else plan.push({ k, q: roundToCrafts(k, n), c: it.crafters.length === 1 ? it.crafters[0] : "" });
+      }
+      savePlan();
+      dlg.close();
+      toast(`Added ${picked.length} item${picked.length === 1 ? "" : "s"} from WoWSims`);
+      render();
+    });
+  }
+  box.value = ""; count.value = "1"; preview.replaceChildren();
+  loadMats();
+  dlg.showModal();
+  box.focus();
+}
+
 function totals(idx) {
   const shop = new Map();                 // mat id -> count
   const mail = new Map();                 // crafter -> { items: [[name, q]], mats: Map }
@@ -485,7 +553,8 @@ function renderPlanner() {
     if (e.key === "Enter" && found[0]) { e.preventDefault(); input.value = ""; results.hidden = true; addToPlan(found[0].it); }
     if (e.key === "Escape") { input.value = ""; results.hidden = true; }
   });
-  wrap.append(el("div", { class: "plan-add" }, input, results));
+  const simsBtn = el("button", { type: "button", class: "btn btn-ghost", onclick: openWowsims }, "Import from WoWSims");
+  wrap.append(el("div", { class: "plan-add" }, el("div", { class: "plan-add-row" }, input, simsBtn), results));
   if (prevText) { input.value = prevText; showResults(); }
   if (hadFocus) input.focus({ preventScroll: true });
 

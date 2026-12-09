@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=48">
+  <link rel="stylesheet" href="style.css?v=49">
 
   <!-- Wowhead tooltips: in-game style item/spell tooltips on hover -->
   <script>const whTooltips = { colorLinks: false, iconizeLinks: true, renameLinks: false, iconSize: "small" };</script>
@@ -144,6 +144,24 @@
   </dialog>
   -->
 
+  <dialog id="wowsims" class="dialog dialog-wide">
+    <form method="dialog">
+      <h3>Import from WoWSims</h3>
+      <p class="muted">In WoWSims, use <b>Export → JSON</b> and paste it here. The consumables it lists (flask, food, elixirs, potions, explosives, weapon oils and extras) are added to your plan.</p>
+      <label>WoWSims JSON
+        <textarea name="json" rows="8" spellcheck="false" placeholder='{ "player": { "consumables": { "flaskId": 13512, ... } } }'></textarea>
+      </label>
+      <label>How many of each
+        <input name="count" type="number" min="1" max="9999" value="1">
+      </label>
+      <div class="wowsims-preview muted"></div>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" type="button" data-close>Cancel</button>
+        <button class="btn btn-gold" type="submit">Add to plan</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="officer" class="dialog">
     <form method="dialog">
       <h3>Officer password</h3>
@@ -160,6 +178,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=53"></script>
+  <script src="app.js?v=54"></script>
 </body>
 </html>
