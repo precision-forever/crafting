@@ -673,8 +673,11 @@ function renderPlanner() {
       el("div", { class: "plan-mail-head" },
         who ? el("div", { class: "plan-mail-who" }, "Mail ",
           (() => { const b = el("button", { type: "button", class: "plan-mail-name", title: "Click to copy the name" }, who);
-            b.onclick = () => { const was = b.textContent; navigator.clipboard.writeText(who).then(() => { b.textContent = "Name copied!"; }, () => { b.textContent = "Copy failed"; })
-              .finally(() => setTimeout(() => { b.textContent = was; }, 1500)); };
+            // a small "Copied!" bubble above the name for 2 seconds; the name itself stays as it is
+            b.onclick = () => {
+              const show = (msg) => { b.dataset.bubble = msg; b.classList.add("bubble"); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove("bubble"), 2000); };
+              navigator.clipboard.writeText(who).then(() => show("Copied!"), () => show("Couldn't copy"));
+            };
             return b; })())
           : el("div", { class: "plan-mail-who none" }, "No crafter picked yet"), copy),
       el("div", { class: "plan-mail-for" }, "for " + g.items.map(([n, q]) => `${q}× ${n}`).join(", ")),

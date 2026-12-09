@@ -1091,5 +1091,17 @@ body.planning .items { border: 0 !important; border-radius: 0 !important; backgr
 body.dialog-open::after { content: ""; position: fixed; inset: 0; z-index: 999; background: rgba(0, 0, 0, .6); backdrop-filter: blur(2px); }
 .plan-mail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
-.plan-mail-name { padding: 0 2px; border: 0; border-bottom: 1px dashed var(--gold-dim); background: none; color: var(--gold); font: inherit; cursor: copy; }
-.plan-mail-name:hover { border-bottom-style: solid; }
+.plan-mail-name {
+  position: relative; padding: 0; border: 0; background: none; color: var(--gold); font: inherit; cursor: copy;
+  text-decoration: underline dashed var(--gold-dim); text-decoration-thickness: 1px; text-underline-offset: 2px;
+}
+.plan-mail-name:hover { text-decoration-style: solid; }
+/* "Copied!" bubble */
+.plan-mail-name::after {
+  content: attr(data-bubble); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translate(-50%, 4px);
+  padding: 3px 8px; border-radius: 6px; background: var(--gold); color: #1a1408;
+  font: 600 11px Inter, sans-serif; white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity .15s, transform .15s;
+}
+.plan-mail-name.bubble::after { opacity: 1; transform: translate(-50%, 0); }
+.plan-mail-for { margin-top: 2px; }
