@@ -581,12 +581,14 @@ function renderProfs() {
   const buttons = [
     profButton("featured", FR, null, state.rowsLoaded ? fr : "…", "★"),
     profButton("all", "All professions", null, total, "◆"),
-    profButton("planner", "Planner", null, plan.length || "", "✎"),
   ];
+  // Planner sits after the professions, a little apart from them
+  const plannerBtn = () => { const b = profButton("planner", "Planner", null, plan.length || "", "✎"); b.classList.add("planner-btn"); return b; };
 
   if (MOBILE.matches) {
     // Phones: one sideways row of professions, then one row of the open profession's subgroups
     for (const p of profsCache) buttons.push(profButton(p.id, p.name, p.icon, vis(p.items).length));
+    buttons.push(plannerBtn());
     const rows = [el("div", { class: "scroll-row prof-row" }, buttons)];
     const cur = profsCache.find((p) => p.id === state.prof);
     if (cur) rows.push(subnav(cur));
@@ -613,6 +615,7 @@ function renderProfs() {
     nav.append(profButton(p.id, p.name, p.icon, vis(p.items).length));
     if (state.prof === p.id && state.open) nav.append(subnav(p));
   }
+  nav.append(plannerBtn());
 }
 
 const MOBILE = window.matchMedia("(max-width: 820px)");
