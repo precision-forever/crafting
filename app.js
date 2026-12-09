@@ -355,19 +355,44 @@ function renderProfs() {
   nav.replaceChildren();
   const total = profsCache.reduce((n, p) => n + vis(p.items).length, 0);
   const fr = profsCache.reduce((n, p) => n + vis(p.items).filter((it) => featured.has(keyOf(it.type, it.id))).length, 0);
-  nav.append(profButton("featured", FR, null, state.rowsLoaded ? fr : "…", "★"));
-  nav.append(profButton("all", "All professions", null, total, "◆"));
+  const buttons = [
+    profButton("featured", FR, null, state.rowsLoaded ? fr : "…", "★"),
+    profButton("all", "All professions", null, total, "◆"),
+  ];
+
+  if (MOBILE.matches) {
+    // Phones: one sideways row of professions, then one row of the open profession's subgroups
+    for (const p of profsCache) buttons.push(profButton(p.id, p.name, p.icon, vis(p.items).length));
+    const rows = [el("div", { class: "scroll-row prof-row" }, buttons)];
+    const cur = profsCache.find((p) => p.id === state.prof);
+    if (cur) rows.push(subnav(cur));
+    for (const row of rows) {
+      const wrap = el("div", { class: "scroll-wrap" }, row,
+        el("span", { class: "scroll-hint left", "aria-hidden": "true" }, "‹"),
+        el("span", { class: "scroll-hint right", "aria-hidden": "true" }, "›"));
+      nav.append(wrap);
+      // keep the selected one in view, then show fades/arrows where there's more to scroll to
+      const active = row.querySelector(".active");
+      if (active) row.scrollLeft = active.offsetLeft - row.offsetLeft - 40;
+      const hints = () => {
+        wrap.classList.toggle("more-left", row.scrollLeft > 4);
+        wrap.classList.toggle("more-right", row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
+      };
+      row.addEventListener("scroll", hints, { passive: true });
+      requestAnimationFrame(hints);
+    }
+    return;
+  }
+
+  nav.append(...buttons);
   for (const p of profsCache) {
     nav.append(profButton(p.id, p.name, p.icon, vis(p.items).length));
     if (state.prof === p.id && state.open) nav.append(subnav(p));
   }
-
-  // On mobile the list scrolls sideways; keep the selected one visible without moving the page
-  const active = nav.querySelector(".sub-btn.active") || nav.querySelector(".prof-btn.active");
-  if (active && nav.scrollWidth > nav.clientWidth) {
-    nav.scrollLeft = active.offsetLeft - nav.offsetLeft - 16;
-  }
 }
+
+const MOBILE = window.matchMedia("(max-width: 820px)");
+MOBILE.addEventListener?.("change", () => { if (profsCache.length) renderProfs(); });
 
 function subnav(prof) {
   const counts = new Map();
@@ -393,7 +418,7 @@ function profButton(id, name, icon, count, glyph = "★") {
     "aria-pressed": state.prof === id ? "true" : "false",
     "aria-expanded": isProf ? String(state.prof === id && state.open) : null,
     onclick: () => {
-      if (state.prof === id) { state.open = !state.open; renderProfs(); return; }
+      if (state.prof === id) { if (!MOBILE.matches) { state.open = !state.open; renderProfs(); } return; }
       state.prof = id; state.group = null; state.open = true; state.openForm = null; state.beforeSearch = null; update();
     },
   },
