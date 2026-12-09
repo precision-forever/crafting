@@ -446,7 +446,7 @@ function openWowsims() {
     preview.replaceChildren(
       el("div", {}, picked.length ? `Adds ${picked.length}: ${picked.map((it) => it.name).join(", ")}` : "None of these are crafted by a profession on the site."),
       skipped.length ? el("div", { class: "wowsims-skip" }, `Skipped ${skipped.length} that aren't crafted: `,
-        skipped.map((id, i) => [i ? ", " : "", el("a", { href: `${WOWHEAD}/item=${id}`, target: "_blank", rel: "noopener" }, `item ${id}`)])) : null,
+        skipped.flatMap((id, i) => [i ? ", " : "", el("a", { href: `${WOWHEAD}/item=${id}`, target: "_blank", rel: "noopener" }, `item ${id}`)])) : null,
     );
     refreshTooltips();
   };
