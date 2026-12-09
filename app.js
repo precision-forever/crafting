@@ -636,7 +636,7 @@ function renderPlanner() {
   const shopBody = el("div", { class: "plan-list-body" });
   const mailBody = el("div", { class: "plan-list-body" });
   const shopCopy = el("button", { type: "button", class: "btn btn-ghost btn-sm" }, "Copy");
-  const mailCopy = el("button", { type: "button", class: "btn btn-ghost btn-sm" }, "Copy");
+  const mailCopy = el("button", { type: "button", class: "btn btn-ghost btn-sm" }, "Copy all");
   if (plan.length) {
     wrap.append(el("div", { class: "plan-outputs" },
       el("section", { class: "plan-box" }, el("header", {}, el("h3", {}, "Shopping list"), shopCopy), shopBody),
@@ -663,15 +663,18 @@ function renderPlanner() {
       : [el("p", { class: "muted" }, mats ? "Nothing to buy." : "Loading mats…")]));
 
     const groups = [...mail.entries()].sort((a, b) => (a[0] ? 0 : 1) - (b[0] ? 0 : 1) || a[0].localeCompare(b[0]));
-    mailBody.replaceChildren(...groups.map(([who, g]) => el("div", { class: "plan-mail" },
-      el("div", { class: "plan-mail-who" + (who ? "" : " none") }, who ? `Mail ${who}` : "No crafter picked yet"),
+    const mailText = ([who, g]) => `${who ? `Mail ${who}` : "No crafter picked yet"} (for ${g.items.map(([n, q]) => `${q}x ${n}`).join(", ")})\n`
+      + sortMats(g.mats).map(([id, n]) => `- ${n}x ${matName(id)}`).join("\n");
+    mailBody.replaceChildren(...groups.map((grp) => { const [who, g] = grp; const copy = el("button", { type: "button", class: "btn btn-ghost btn-sm" }, "Copy");
+      copy.onclick = () => copyText(mailText(grp), copy);
+      return el("div", { class: "plan-mail" },
+      el("div", { class: "plan-mail-head" },
+        el("div", { class: "plan-mail-who" + (who ? "" : " none") }, who ? `Mail ${who}` : "No crafter picked yet"), copy),
       el("div", { class: "plan-mail-for" }, "for " + g.items.map(([n, q]) => `${q}× ${n}`).join(", ")),
-      ...sortMats(g.mats).map(([id, n]) => el("div", { class: "plan-line" }, matLink(id, n))))));
+      ...sortMats(g.mats).map(([id, n]) => el("div", { class: "plan-line" }, matLink(id, n)))); }));
 
     shopCopy.onclick = () => copyText(sortMats(shop).map(([id, n]) => `${n}x ${matName(id)}`).join("\n"), shopCopy);
-    mailCopy.onclick = () => copyText(groups.map(([who, g]) =>
-      `${who ? `Mail ${who}` : "No crafter picked yet"} (for ${g.items.map(([n, q]) => `${q}x ${n}`).join(", ")})\n`
-      + sortMats(g.mats).map(([id, n]) => `- ${n}x ${matName(id)}`).join("\n")).join("\n\n"), mailCopy);
+    mailCopy.onclick = () => copyText(groups.map(mailText).join("\n\n"), mailCopy);
     refreshTooltips();
   }
   refreshOutputs();
