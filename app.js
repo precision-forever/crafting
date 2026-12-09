@@ -26,6 +26,20 @@ const state = {
   hideBop: true,       // hide items that bind when picked up (nobody else can use them)
 };
 
+// Searching jumps to All professions; clearing the search goes back to the
+// profession (and subgroup) that was open before
+function setQuery(q) {
+  const was = state.query.trim(), now = (q || "").trim();
+  state.query = q || "";
+  if (now && !was && state.prof !== "all") {
+    state.beforeSearch = { prof: state.prof, group: state.group };
+    state.prof = "all"; state.group = null;
+  } else if (!now && was && state.beforeSearch) {
+    ({ prof: state.prof, group: state.group } = state.beforeSearch);
+    state.beforeSearch = null;
+  }
+}
+
 // Items that pass the BoP filter
 const vis = (items) => state.hideBop ? items.filter((it) => !it.bop) : items;
 
@@ -380,7 +394,7 @@ function profButton(id, name, icon, count, glyph = "★") {
     "aria-expanded": isProf ? String(state.prof === id && state.open) : null,
     onclick: () => {
       if (state.prof === id) { state.open = !state.open; renderProfs(); return; }
-      state.prof = id; state.group = null; state.open = true; state.openForm = null; update();
+      state.prof = id; state.group = null; state.open = true; state.openForm = null; state.beforeSearch = null; update();
     },
   },
     icon ? el("img", { src: ICON_URL(icon), alt: "", loading: "lazy" }) : el("span", { class: "all-icon" + (id === "featured" ? " fr-icon" : "") }, glyph),
@@ -464,7 +478,7 @@ function renderItems() {
     af.replaceChildren(
       el("span", {}, "Showing results for "),
       el("b", {}, `“${state.query.trim()}”`),
-      el("button", { type: "button", onclick: () => { $("#search").value = ""; state.query = ""; update(); } }, "Clear"),
+      el("button", { type: "button", onclick: () => { $("#search").value = ""; setQuery(""); update(); } }, "Clear"),
     );
   } else {
     af.hidden = true;
@@ -804,12 +818,12 @@ async function init() {
   let t;
   $("#search").addEventListener("input", (e) => {
     clearTimeout(t);
-    t = setTimeout(() => { state.query = e.target.value; state.openForm = null; update(); }, 120);
+    t = setTimeout(() => { setQuery(e.target.value); state.openForm = null; update(); }, 120);
   });
   document.addEventListener("keydown", (e) => {
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
     if (e.key === "/" && !typing) { e.preventDefault(); $("#search").focus(); }
-    if (e.key === "Escape" && document.activeElement === $("#search")) { $("#search").value = ""; state.query = ""; update(); }
+    if (e.key === "Escape" && document.activeElement === $("#search")) { $("#search").value = ""; setQuery(""); update(); }
   });
   // Pick up other people's changes when coming back to the tab
   document.addEventListener("visibilitychange", () => { if (!document.hidden && state.openForm === null) loadRows(); });
