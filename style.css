@@ -989,3 +989,71 @@ body { padding-bottom: 44px; }
   .scroll-hint.right { right: 0; padding-right: 4px; justify-content: flex-end; background: linear-gradient(270deg, var(--bg) 35%, transparent); }
   .scroll-wrap.more-left .scroll-hint.left, .scroll-wrap.more-right .scroll-hint.right { opacity: 1; }
 }
+
+/* ---------- Planner ---------- */
+body.planning .toolbar-actions { display: none; }
+.all-icon.plan-icon { font-size: 13px; }
+.plan-add { position: relative; margin-bottom: 14px; }
+.plan-search {
+  width: 100%; padding: 11px 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  font: 400 15px Inter, sans-serif; outline: none;
+}
+.plan-search:focus { border-color: var(--gold-dim); }
+.plan-results {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20;
+  max-height: 360px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2, var(--panel));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .45); padding: 4px;
+}
+.plan-result {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: 6px; background: none;
+  font: 500 14px Inter, sans-serif; text-align: left; cursor: pointer;
+}
+.plan-result:hover, .plan-result:focus-visible { background: rgba(255, 255, 255, .06); outline: none; }
+.plan-result-prof { margin-left: auto; font-size: 12px; color: var(--muted); }
+.plan-noresult { padding: 10px; color: var(--muted); font-size: 14px; }
+
+.plan-list { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.plan-empty { margin: 0; padding: 18px; color: var(--muted); }
+.plan-row {
+  display: grid; grid-template-columns: 1fr minmax(140px, 200px) 74px 28px;
+  grid-template-areas: "name crafter qty x" "mats mats mats mats";
+  align-items: center; gap: 6px 10px; padding: 10px 14px;
+  border-top: 1px solid var(--line); background: var(--panel);
+}
+.plan-row:first-child { border-top: 0; }
+.plan-name { grid-area: name; display: flex; align-items: baseline; gap: 8px; min-width: 0; font-weight: 600; }
+.plan-prof { font-size: 12px; font-weight: 400; color: var(--muted); }
+.plan-crafter, .plan-qty {
+  padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text); font: 400 13px Inter, sans-serif;
+}
+.plan-crafter { grid-area: crafter; width: 100%; }
+.plan-qty { grid-area: qty; width: 100%; text-align: right; font-size: 14px; }
+.plan-qty:focus, .plan-crafter:focus { outline: none; border-color: var(--gold-dim); }
+.plan-remove {
+  grid-area: x; width: 28px; height: 28px; border-radius: 8px; border: 1px solid transparent;
+  background: none; color: var(--muted); font-size: 18px; cursor: pointer;
+}
+.plan-remove:hover { border-color: #fff; color: var(--text); }
+.plan-mats { grid-area: mats; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; color: var(--muted); }
+.plan-mats .sep { opacity: .5; }
+.plan-mats a, .plan-line a { text-decoration: none; }
+.plan-note { font-size: 12px; opacity: .8; }
+
+.plan-outputs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+.plan-box { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 12px 14px; }
+.plan-box header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.plan-box h3 { margin: 0; font-size: 15px; }
+.plan-line { font-size: 13px; padding: 2px 0; color: var(--muted); }
+.plan-mail + .plan-mail { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.plan-mail-who { font-weight: 600; color: var(--gold); }
+.plan-mail-who.none { color: var(--muted); }
+.plan-mail-for { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+
+@media (max-width: 820px) {
+  .plan-row { grid-template-columns: 1fr 70px 28px; grid-template-areas: "name qty x" "crafter crafter crafter" "mats mats mats"; padding: 10px 12px; }
+  .plan-outputs { grid-template-columns: 1fr; }
+}

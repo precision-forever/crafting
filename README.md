@@ -39,9 +39,13 @@ Each item in `data/crafts.json` looks like this:
 
 The starting items are a few well-known recipes from the original game, as examples.
 
+## Planner
+
+The **Planner** tab lets anyone search for recipes, set how many they want and pick a crafter. Under each item it shows the mats for that amount (rounded up to whole crafts for recipes that make several). Below the list, the **Shopping list** totals every mat and the **Mailing list** groups mats by crafter. Both have a Copy button. Plans are saved in each person's own browser (localStorage), nothing goes to the Sheet. Mats come from `data/mats.json`.
+
 ## Refreshing recipes from Wowhead
 
-`scripts/refresh-recipes.mjs` rebuilds `data/crafts.json`. By default it is **incremental**: it loads the 7 profession list pages (21 pages), keeps everything already known about existing recipes, refreshes skill levels, and only looks up details for new recipes. It goes one request at a time and stops without writing anything if Wowhead pushes back. `--full` looks everything up again (about 2,000 requests, which Wowhead tends to block). The GitHub workflow can't reach Wowhead, so it's run from a browser on wowhead.com or with `node scripts/refresh-recipes.mjs` on a home computer. `data/refresh.json` records when it ran, which the site shows in the footer.
+`scripts/refresh-recipes.mjs` rebuilds `data/crafts.json`. By default it is **incremental**: it loads the 7 profession list pages (21 pages), keeps everything already known about existing recipes, refreshes skill levels, and only looks up details for new recipes. It goes one request at a time and stops without writing anything if Wowhead pushes back. `--full` looks everything up again (about 2,000 requests, which Wowhead tends to block). The GitHub workflow can't reach Wowhead, so it's run from a browser on wowhead.com or with `node scripts/refresh-recipes.mjs` on a home computer. `data/refresh.json` records when it ran, which the site shows in the footer. It also rewrites `data/mats.json` (the reagents for every recipe, used by the Planner) from the same pages, so mat changes come in with any refresh.
 
 ## Run it locally
 

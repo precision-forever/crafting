@@ -347,8 +347,218 @@ let profsCache = [];
 function render() {
   profsCache = buildProfessions();
   renderProfs();
-  renderItems();
+  const planning = state.prof === "planner";
+  document.body.classList.toggle("planning", planning);
+  if (planning) renderPlanner(); else renderItems();
 }
+
+/* ---------- Planner ---------- */
+// Each person's plan lives in their own browser: [{ k: "i13444" | "s20034", q: 4, c: "Crafter Name" }]
+const PLAN_KEY = "precision-crafting:plan";
+let plan = [];
+let mats = null;          // data/mats.json: { items: {id: [name, quality, icon]}, mats: {key: [[id, n]]}, yield: {key: n} }
+let matsLoading = null;
+
+function loadPlan() {
+  try { plan = (JSON.parse(localStorage.getItem(PLAN_KEY) || "[]") || []).filter((p) => p && p.k); } catch { plan = []; }
+}
+function savePlan() { try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch { /* storage off: plan lasts this visit */ } }
+
+function loadMats() {
+  if (mats || matsLoading) return matsLoading;
+  matsLoading = fetch("data/mats.json", { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((d) => { mats = d; if (state.prof === "planner") render(); })
+    .catch(() => { mats = { items: {}, mats: {}, yield: {}, failed: true }; if (state.prof === "planner") render(); });
+  return matsLoading;
+}
+
+const planKey = (item) => (item.type === "spell" ? "s" : "i") + item.id;
+
+function planIndex() {
+  const idx = new Map();
+  for (const p of profsCache) for (const it of p.items) idx.set(planKey(it), { item: it, prof: p });
+  return idx;
+}
+
+// Mats for one plan line: crafts needed (rounded up for recipes that make several) x reagents
+function lineMats(line) {
+  const per = mats?.mats?.[line.k];
+  if (!per) return null;
+  const makes = mats.yield?.[line.k] || 1;
+  const crafts = Math.ceil(line.q / makes);
+  return { crafts, makes, list: per.map(([id, n]) => [id, n * crafts]) };
+}
+
+const matName = (id) => mats?.items?.[id]?.[0] || `Item ${id}`;
+const matLink = (id, n) => el("span", { class: "mat" }, `${n}× `,
+  el("a", { href: `${WOWHEAD}/item=${id}`, class: `q${mats?.items?.[id]?.[1] ?? 1}`, target: "_blank", rel: "noopener" }, matName(id)));
+
+function addToPlan(item) {
+  const k = planKey(item);
+  const have = plan.find((p) => p.k === k);
+  if (have) { have.q += 1; } else {
+    plan.push({ k, q: 1, c: item.crafters.length === 1 ? item.crafters[0] : "" });
+  }
+  savePlan();
+  render();
+  const box = document.querySelector(`.plan-row[data-k="${k}"] .plan-qty`);
+  if (box) box.focus();
+}
+
+function totals(idx) {
+  const shop = new Map();                 // mat id -> count
+  const mail = new Map();                 // crafter -> { items: [[name, q]], mats: Map }
+  for (const line of plan) {
+    const hit = idx.get(line.k);
+    const m = lineMats(line);
+    if (!hit || !m) continue;
+    const who = line.c || "";
+    if (!mail.has(who)) mail.set(who, { items: [], mats: new Map() });
+    const box = mail.get(who);
+    box.items.push([hit.item.name, line.q]);
+    for (const [id, n] of m.list) {
+      shop.set(id, (shop.get(id) || 0) + n);
+      box.mats.set(id, (box.mats.get(id) || 0) + n);
+    }
+  }
+  return { shop, mail };
+}
+
+const sortMats = (map) => [...map.entries()].sort((a, b) => matName(a[0]).localeCompare(matName(b[0])));
+
+function copyText(text, btn) {
+  const label = btn.textContent;
+  navigator.clipboard.writeText(text).then(
+    () => { btn.textContent = "Copied!"; },
+    () => { btn.textContent = "Copy failed"; },
+  ).finally(() => setTimeout(() => { btn.textContent = label; }, 2000));
+}
+
+function renderPlanner() {
+  const wrap = $("#items");
+  // keep what's being typed in the add box if the page redraws (e.g. crafters finish loading)
+  const prevBox = wrap.querySelector(".plan-search");
+  const prevText = prevBox?.value || "", hadFocus = prevBox && document.activeElement === prevBox;
+  wrap.replaceChildren();
+  $("#view-title").textContent = "Planner";
+  $("#active-filter").hidden = true;
+  $("#empty").hidden = true;
+  loadMats();
+  const idx = planIndex();
+
+  // --- add box
+  const results = el("div", { class: "plan-results", role: "listbox", hidden: true });
+  const input = el("input", { type: "search", class: "plan-search", placeholder: "Search for an item to add to your plan…", autocomplete: "off", "aria-label": "Add an item to your plan" });
+  let found = [];
+  const showResults = () => {
+    const q = norm(input.value.trim());
+    results.replaceChildren();
+    found = [];
+    if (q.length < 2) { results.hidden = true; return; }
+    for (const p of profsCache) for (const it of p.items) {
+      if (norm(it.name).includes(q)) found.push({ it, p });
+    }
+    found.sort((a, b) => (norm(a.it.name).startsWith(q) ? 0 : 1) - (norm(b.it.name).startsWith(q) ? 0 : 1) || a.it.name.localeCompare(b.it.name));
+    found = found.slice(0, 12);
+    if (!found.length) results.append(el("div", { class: "plan-noresult" }, "No recipes match that."));
+    for (const { it, p } of found) {
+      results.append(el("button", { type: "button", class: "plan-result", onclick: () => { input.value = ""; results.hidden = true; addToPlan(it); } },
+        el("span", { class: `q${it.quality ?? 1}` }, it.name),
+        it.bop ? el("span", { class: "tag tag-bop" }, "BoP") : null,
+        el("span", { class: "plan-result-prof" }, p.name),
+      ));
+    }
+    results.hidden = false;
+  };
+  input.addEventListener("input", showResults);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && found[0]) { e.preventDefault(); input.value = ""; results.hidden = true; addToPlan(found[0].it); }
+    if (e.key === "Escape") { input.value = ""; results.hidden = true; }
+  });
+  wrap.append(el("div", { class: "plan-add" }, input, results));
+  if (prevText) { input.value = prevText; showResults(); }
+  if (hadFocus) input.focus({ preventScroll: true });
+
+  // --- plan rows
+  const list = el("div", { class: "plan-list" });
+  if (!plan.length) {
+    list.append(el("p", { class: "plan-empty" }, "Your plan is empty. Search above to add the things you want made. Your plan is saved in this browser."));
+  }
+  const rowMats = new Map();
+  for (const line of plan) {
+    const hit = idx.get(line.k);
+    if (!hit) continue;
+    const { item, prof } = hit;
+    const matsLine = el("div", { class: "plan-mats" });
+    rowMats.set(line.k, matsLine);
+    const crafter = el("select", { class: "plan-crafter", "aria-label": `Crafter for ${item.name}` },
+      el("option", { value: "" }, item.crafters.length ? "Pick a crafter" : "No crafters listed"),
+      item.crafters.slice().sort().map((c) => el("option", { value: c }, c)));
+    crafter.value = item.crafters.includes(line.c) ? line.c : "";
+    crafter.addEventListener("change", () => { line.c = crafter.value; savePlan(); refreshOutputs(); });
+    const qty = el("input", { type: "number", class: "plan-qty", min: "1", max: "9999", step: "1", value: String(line.q), "aria-label": `How many ${item.name}` });
+    qty.addEventListener("input", () => {
+      const n = Math.max(1, Math.min(9999, parseInt(qty.value, 10) || 0));
+      if (!qty.value) return; // let people clear the box while typing
+      line.q = n; savePlan(); refreshOutputs();
+    });
+    qty.addEventListener("blur", () => { qty.value = String(line.q); });
+    const remove = el("button", { type: "button", class: "plan-remove", title: "Remove from plan", "aria-label": `Remove ${item.name}`,
+      onclick: () => { plan = plan.filter((p) => p !== line); savePlan(); render(); } }, "×");
+    list.append(el("div", { class: "plan-row", "data-k": line.k },
+      el("div", { class: "plan-name" },
+        el("a", { class: `item-link q${item.quality ?? 1}`, href: wowheadUrl(item), target: "_blank", rel: "noopener" }, item.name),
+        el("span", { class: "plan-prof" }, prof.name)),
+      crafter, qty, remove, matsLine));
+  }
+  wrap.append(list);
+
+  // --- shopping and mailing lists
+  const shopBody = el("div", { class: "plan-list-body" });
+  const mailBody = el("div", { class: "plan-list-body" });
+  const shopCopy = el("button", { type: "button", class: "btn btn-ghost btn-sm" }, "Copy");
+  const mailCopy = el("button", { type: "button", class: "btn btn-ghost btn-sm" }, "Copy");
+  if (plan.length) {
+    wrap.append(el("div", { class: "plan-outputs" },
+      el("section", { class: "plan-box" }, el("header", {}, el("h3", {}, "Shopping list"), shopCopy), shopBody),
+      el("section", { class: "plan-box" }, el("header", {}, el("h3", {}, "Mailing list"), mailCopy), mailBody)));
+  }
+
+  function refreshOutputs() {
+    for (const line of plan) {
+      const box = rowMats.get(line.k);
+      if (!box) continue;
+      if (!mats) { box.replaceChildren(el("span", { class: "muted" }, "Loading mats…")); continue; }
+      const m = lineMats(line);
+      if (!m) { box.replaceChildren(el("span", { class: "muted" }, "Mats not known for this one yet.")); continue; }
+      const parts = [];
+      m.list.forEach(([id, n], i) => { if (i) parts.push(el("span", { class: "sep" }, "·")); parts.push(matLink(id, n)); });
+      if (m.makes > 1) parts.push(el("span", { class: "plan-note" }, `(${m.crafts} craft${m.crafts === 1 ? "" : "s"}, makes ${m.makes} each)`));
+      box.replaceChildren(...parts);
+    }
+    if (!plan.length) { $("#view-stats").replaceChildren("Plan what you need, then copy a shopping list and a mailing list"); return; }
+    const { shop, mail } = totals(idx);
+    $("#view-stats").replaceChildren(`${plan.length} item${plan.length === 1 ? "" : "s"} · ${shop.size} different mats`);
+
+    shopBody.replaceChildren(...(shop.size ? sortMats(shop).map(([id, n]) => el("div", { class: "plan-line" }, matLink(id, n)))
+      : [el("p", { class: "muted" }, mats ? "Nothing to buy." : "Loading mats…")]));
+
+    const groups = [...mail.entries()].sort((a, b) => (a[0] ? 0 : 1) - (b[0] ? 0 : 1) || a[0].localeCompare(b[0]));
+    mailBody.replaceChildren(...groups.map(([who, g]) => el("div", { class: "plan-mail" },
+      el("div", { class: "plan-mail-who" + (who ? "" : " none") }, who ? `Mail ${who}` : "No crafter picked yet"),
+      el("div", { class: "plan-mail-for" }, "for " + g.items.map(([n, q]) => `${q}× ${n}`).join(", ")),
+      ...sortMats(g.mats).map(([id, n]) => el("div", { class: "plan-line" }, matLink(id, n))))));
+
+    shopCopy.onclick = () => copyText(sortMats(shop).map(([id, n]) => `${n}x ${matName(id)}`).join("\n"), shopCopy);
+    mailCopy.onclick = () => copyText(groups.map(([who, g]) =>
+      `${who ? `Mail ${who}` : "No crafter picked yet"} (for ${g.items.map(([n, q]) => `${q}x ${n}`).join(", ")})\n`
+      + sortMats(g.mats).map(([id, n]) => `- ${n}x ${matName(id)}`).join("\n")).join("\n\n"), mailCopy);
+    refreshTooltips();
+  }
+  refreshOutputs();
+}
+
 
 function renderProfs() {
   const nav = $("#profs");
@@ -358,6 +568,7 @@ function renderProfs() {
   const buttons = [
     profButton("featured", FR, null, state.rowsLoaded ? fr : "…", "★"),
     profButton("all", "All professions", null, total, "◆"),
+    profButton("planner", "Planner", null, plan.length || "", "✎"),
   ];
 
   if (MOBILE.matches) {
@@ -411,7 +622,7 @@ function subnav(prof) {
 }
 
 function profButton(id, name, icon, count, glyph = "★") {
-  const isProf = id !== "all" && id !== "featured";
+  const isProf = id !== "all" && id !== "featured" && id !== "planner";
   return el("button", {
     class: "prof-btn" + (state.prof === id ? " active" : "") + (isProf && state.prof === id && state.open ? " open" : ""),
     type: "button",
@@ -422,9 +633,9 @@ function profButton(id, name, icon, count, glyph = "★") {
       state.prof = id; state.group = null; state.open = true; state.openForm = null; state.beforeSearch = null; update();
     },
   },
-    icon ? el("img", { src: ICON_URL(icon), alt: "", loading: "lazy" }) : el("span", { class: "all-icon" + (id === "featured" ? " fr-icon" : "") }, glyph),
+    icon ? el("img", { src: ICON_URL(icon), alt: "", loading: "lazy" }) : el("span", { class: "all-icon" + (id === "featured" ? " fr-icon" : id === "planner" ? " plan-icon" : "") }, glyph),
     el("span", { class: "name" }, name),
-    el("span", { class: "count" }, count),
+    count === "" ? null : el("span", { class: "count" }, count),
     isProf ? el("span", { class: "caret", "aria-hidden": "true" }, "▸") : null,
   );
 }
@@ -838,7 +1049,9 @@ async function init() {
     return;
   }
 
-  if (!isMulti() && !state.catalog.professions.some((p) => p.id === state.prof)) state.prof = "featured";
+  if (!isMulti() && state.prof !== "planner" && !state.catalog.professions.some((p) => p.id === state.prof)) state.prof = "featured";
+  loadPlan();
+  if (state.prof === "planner") loadMats();
 
   let t;
   $("#search").addEventListener("input", (e) => {

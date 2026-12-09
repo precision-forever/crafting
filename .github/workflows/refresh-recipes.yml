@@ -34,7 +34,7 @@ jobs:
           fi
           git config user.name "Precision Forever"
           git config user.email "precision-forever@users.noreply.github.com"
-          git add data/crafts.json data/refresh.json
+          git add data/crafts.json data/refresh.json data/mats.json
           if git diff --cached --quiet -- data/crafts.json; then
             git commit -m "Daily Wowhead check: no recipe changes"
           else

@@ -76,8 +76,16 @@ function get(url, tries = 2) {
 }
 
 // Wowhead pages embed lists as `var listviewX = [...];` (JS, not always strict JSON)
+// Reagents for the planner, gathered from the spell list pages (no extra requests)
+const MATS = { items: {}, mats: {}, yield: {} };
+const spellRows = [];
+
 async function listview(path, name) {
   const html = await get(BASE + path);
+  // reagent names, quality and icons ride along on the page
+  for (const m of html.matchAll(/WH\.Gatherer\.addData\(3,\s*\d+,\s*(\{[\s\S]*?\})\);/g)) {
+    try { for (const [k, v] of Object.entries(JSON.parse(m[1]))) MATS.items[k] = [v.name_enus, v.quality, v.icon]; } catch { /* skip */ }
+  }
   const key = `var ${name} = `;
   const i = html.indexOf(key);
   if (i < 0) return [];
@@ -279,6 +287,7 @@ function itemGroup(prof, it, info, foodText) {
 /* ---------- build ---------- */
 async function buildProfession(p, prev) {
   const spells = await listview(`/spells/${p.group}/${p.id}`, "listviewspells");
+  spellRows.push(...spells);
   const recipes = await listview(`/items/recipes/${p.id}`, "listviewitems");
   const crafted = await listview(`/items?filter=86;${p.filter};0`, "listviewitems");
   const info = new Map(crafted.map((x) => [x.id, [x.classs, x.subclass, x.slot || 0, x.quality]]));
@@ -413,6 +422,25 @@ async function main() {
       if (f.mf) it.mf = f.mf;
     }
   }
+  // data/mats.json: reagents per recipe (crafted item "i<id>" or enchant "s<id>"), how many a craft makes, and reagent names
+  for (const r of spellRows) {
+    if (!r.reagents) continue;
+    const ki = r.creates ? "i" + r.creates[0] : null, ks = "s" + r.id;
+    const key = ki && known.has(ki) ? ki : known.has(ks) ? ks : null;
+    if (!key || MATS.mats[key]) continue;
+    MATS.mats[key] = r.reagents.map(([id, n]) => [id, n]);
+    if (r.creates && r.creates[1] > 1) MATS.yield[key] = r.creates[1];
+  }
+  const used = new Set(Object.values(MATS.mats).flat().map(([id]) => String(id)));
+  const items = Object.fromEntries(Object.entries(MATS.items).filter(([k]) => used.has(k)).sort((a, b) => a[0] - b[0]));
+  const block = (o, f) => Object.entries(o).map(([k, v]) => `  "${k}": ${f(v)}`).join(",\n");
+  if (Object.keys(MATS.mats).length > known.size * 0.8) {
+    fs.writeFileSync("data/mats.json", `{"items": {\n${block(items, (v) => JSON.stringify(v))}\n},\n"mats": {\n${block(Object.fromEntries(Object.entries(MATS.mats).sort()), (v) => JSON.stringify(v))}\n},\n"yield": {\n${block(Object.fromEntries(Object.entries(MATS.yield).sort()), String)}\n}}\n`);
+    console.log(`Mats: ${Object.keys(MATS.mats).length} recipes, ${Object.keys(items).length} reagents`);
+  } else {
+    console.warn(`Mats: only ${Object.keys(MATS.mats).length} recipes had reagents, leaving data/mats.json unchanged`);
+  }
+
   const text = format(profs);
   const changed = text !== fs.readFileSync(OUT, "utf8");
   fs.writeFileSync(OUT, text);
