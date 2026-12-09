@@ -425,6 +425,21 @@ function wowsimsIds(text) {
   return { ids: [...new Set(ids)] };
 }
 
+// Name and quality for items the site doesn't list, from Wowhead's tooltip data (cached)
+const wowheadNames = new Map();
+function skippedLink(id) {
+  const link = el("a", { href: `${WOWHEAD}/item=${id}`, target: "_blank", rel: "noopener", class: "q1" }, `Item ${id}`);
+  const known = mats?.items?.[id];
+  const apply = (name, quality) => { link.textContent = name; link.className = `q${quality ?? 1}`; };
+  if (known) { apply(known[0], known[1]); return link; }
+  if (!wowheadNames.has(id)) {
+    wowheadNames.set(id, fetch(`https://nether.wowhead.com/forever/tooltip/item/${id}`)
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  }
+  wowheadNames.get(id).then((t) => { if (t?.name) { apply(t.name, t.quality); refreshTooltips(); } });
+  return link;
+}
+
 function openWowsims() {
   const dlg = $("#wowsims");
   if (!dlg) return;
@@ -446,7 +461,7 @@ function openWowsims() {
     preview.replaceChildren(
       el("div", {}, picked.length ? `Adds ${picked.length}: ${picked.map((it) => it.name).join(", ")}` : "None of these are crafted by a profession on the site."),
       skipped.length ? el("div", { class: "wowsims-skip" }, `Skipped ${skipped.length} that aren't crafted: `,
-        skipped.flatMap((id, i) => [i ? ", " : "", el("a", { href: `${WOWHEAD}/item=${id}`, target: "_blank", rel: "noopener" }, `item ${id}`)])) : null,
+        skipped.flatMap((id, i) => [i ? ", " : "", skippedLink(id)])) : null,
     );
     refreshTooltips();
   };

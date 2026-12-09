@@ -1073,5 +1073,5 @@ body.planning .items { border: 0 !important; border-radius: 0 !important; backgr
 .wowsims-preview { font-size: 13px; margin-bottom: 10px; }
 .wowsims-preview .warn { color: #e06c6c; }
 .wowsims-skip { margin-top: 6px; opacity: .85; }
-.wowsims-skip a { color: var(--muted); }
+.wowsims-skip a { text-decoration: none; }
 @media (max-width: 820px) { .plan-add-row { flex-direction: column; } }
