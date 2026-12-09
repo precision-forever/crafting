@@ -609,8 +609,10 @@ function renderPlanner() {
     const crafter = el("select", { class: "plan-crafter", "aria-label": `Crafter for ${item.name}` },
       el("option", { value: "" }, item.crafters.length ? "Pick a crafter" : "No crafters listed"),
       item.crafters.slice().sort().map((c) => el("option", { value: c }, c)));
+    // fill in the only crafter once names have loaded (the item may have been added before they did)
+    if (!line.c && !line.picked && item.crafters.length === 1) { line.c = item.crafters[0]; line.picked = true; savePlan(); }
     crafter.value = item.crafters.includes(line.c) ? line.c : "";
-    crafter.addEventListener("change", () => { line.c = crafter.value; savePlan(); refreshOutputs(); });
+    crafter.addEventListener("change", () => { line.c = crafter.value; line.picked = true; savePlan(); refreshOutputs(); });
     const step = makesOf(line.k);
     const qty = el("input", { type: "number", class: "plan-qty", min: String(step), max: "99999", step: String(step), value: String(line.q),
       "aria-label": `How many ${item.name}`, title: step > 1 ? `Makes ${step} per craft` : null });
