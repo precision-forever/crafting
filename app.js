@@ -374,6 +374,9 @@ function loadMats() {
 }
 
 const planKey = (item) => (item.type === "spell" ? "s" : "i") + item.id;
+// How many one craft makes (most recipes make 1; some ammo, armor kits and bars make several)
+const makesOf = (k) => mats?.yield?.[k] || 1;
+const roundToCrafts = (k, q) => Math.max(1, Math.ceil(q / makesOf(k))) * makesOf(k);
 
 function planIndex() {
   const idx = new Map();
@@ -397,8 +400,8 @@ const matLink = (id, n) => el("span", { class: "mat" }, `${n}× `,
 function addToPlan(item) {
   const k = planKey(item);
   const have = plan.find((p) => p.k === k);
-  if (have) { have.q += 1; } else {
-    plan.push({ k, q: 1, c: item.crafters.length === 1 ? item.crafters[0] : "" });
+  if (have) { have.q = roundToCrafts(k, have.q + makesOf(k)); } else {
+    plan.push({ k, q: makesOf(k), c: item.crafters.length === 1 ? item.crafters[0] : "" });
   }
   savePlan();
   render();
@@ -446,6 +449,12 @@ function renderPlanner() {
   $("#empty").hidden = true;
   loadMats();
   const idx = planIndex();
+  // once mats (and so yields) are loaded, keep every amount on a whole number of crafts
+  if (mats) {
+    let fixed = false;
+    for (const line of plan) { const r = roundToCrafts(line.k, line.q); if (r !== line.q) { line.q = r; fixed = true; } }
+    if (fixed) savePlan();
+  }
 
   // --- add box
   const results = el("div", { class: "plan-results", role: "listbox", hidden: true });
@@ -497,12 +506,16 @@ function renderPlanner() {
       item.crafters.slice().sort().map((c) => el("option", { value: c }, c)));
     crafter.value = item.crafters.includes(line.c) ? line.c : "";
     crafter.addEventListener("change", () => { line.c = crafter.value; savePlan(); refreshOutputs(); });
-    const qty = el("input", { type: "number", class: "plan-qty", min: "1", max: "9999", step: "1", value: String(line.q), "aria-label": `How many ${item.name}` });
+    const step = makesOf(line.k);
+    const qty = el("input", { type: "number", class: "plan-qty", min: String(step), max: "99999", step: String(step), value: String(line.q),
+      "aria-label": `How many ${item.name}`, title: step > 1 ? `Makes ${step} per craft` : null });
     qty.addEventListener("input", () => {
-      const n = Math.max(1, Math.min(9999, parseInt(qty.value, 10) || 0));
       if (!qty.value) return; // let people clear the box while typing
-      line.q = n; savePlan(); refreshOutputs();
+      line.q = Math.max(1, Math.min(99999, parseInt(qty.value, 10) || 0));
+      savePlan(); refreshOutputs();
     });
+    // in-between amounts round up to whole crafts once you leave the box
+    qty.addEventListener("change", () => { line.q = roundToCrafts(line.k, line.q); qty.value = String(line.q); savePlan(); refreshOutputs(); });
     qty.addEventListener("blur", () => { qty.value = String(line.q); });
     const remove = el("button", { type: "button", class: "plan-remove", title: "Remove from plan", "aria-label": `Remove ${item.name}`,
       onclick: () => { plan = plan.filter((p) => p !== line); savePlan(); render(); } }, "×");
