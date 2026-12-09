@@ -1061,10 +1061,17 @@ body.planning .items { border: 0 !important; border-radius: 0 !important; backgr
   .plan-outputs { grid-template-columns: 1fr; }
 }
 
-/* Planner: after the professions, with a small gap */
-.prof-btn.planner-btn { margin-top: 14px; }
+/* Planner: on top, set apart from the lists, with its own look */
+.prof-btn.planner-btn {
+  margin-bottom: 14px;
+  border: 1px solid rgba(240, 195, 90, .35);
+  background: linear-gradient(90deg, rgba(240, 195, 90, .10), rgba(240, 195, 90, .02));
+}
+.prof-btn.planner-btn .all-icon { background: var(--gold); color: #1a1408; border-color: var(--gold); }
+.prof-btn.planner-btn:hover { border-color: var(--gold-dim); background: linear-gradient(90deg, rgba(240, 195, 90, .16), rgba(240, 195, 90, .04)); }
+.prof-btn.planner-btn.active { border-color: var(--gold); background: rgba(240, 195, 90, .16); color: var(--gold); }
 @media (max-width: 820px) {
-  .prof-btn.planner-btn { margin-top: 0; margin-left: 10px; }
+  .prof-row .prof-btn.planner-btn { margin-bottom: 0; margin-right: 10px; border-color: rgba(240, 195, 90, .45); }
 }
 
 .plan-add-row { display: flex; gap: 10px; }
