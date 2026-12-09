@@ -637,11 +637,10 @@ function renderPlanner() {
   // --- shopping and mailing lists
   const shopBody = el("div", { class: "plan-list-body" });
   const mailBody = el("div", { class: "plan-list-body" });
-  const shopCopy = el("button", { type: "button", class: "btn btn-ghost btn-sm" }, "Copy");
   const mailCopy = el("button", { type: "button", class: "btn btn-ghost btn-sm" }, "Copy all");
   if (plan.length) {
     wrap.append(el("div", { class: "plan-outputs" },
-      el("section", { class: "plan-box" }, el("header", {}, el("h3", {}, "Shopping list"), shopCopy), shopBody),
+      el("section", { class: "plan-box" }, el("header", {}, el("h3", {}, "Shopping list")), shopBody),
       el("section", { class: "plan-box" }, el("header", {}, el("h3", {}, "Mailing list"), mailCopy), mailBody)));
   }
 
@@ -661,8 +660,26 @@ function renderPlanner() {
     const { shop, mail } = totals(idx);
     $("#view-stats").replaceChildren();
 
-    shopBody.replaceChildren(...(shop.size ? sortMats(shop).map(([id, n]) => el("div", { class: "plan-line" }, matLink(id, n)))
-      : [el("p", { class: "muted" }, mats ? "Nothing to buy." : "Loading mats…")]));
+    // Split into what vendors sell for gold and what comes from the Auction House
+    const isVendor = (id) => mats?.items?.[id]?.[3] === 1; // only sold by vendors (thread, dyes, vials, flux…)
+    const sorted = sortMats(shop);
+    const sections = [
+      ["Auction House", "Precision AH", sorted.filter(([id]) => !isVendor(id))],
+      ["Vendor", "Precision Vendor", sorted.filter(([id]) => isVendor(id))],
+    ].filter(([, , rows]) => rows.length);
+    shopBody.replaceChildren(...(sections.length ? sections.map(([title, listName, rows]) => {
+      const btn = (label, text) => { const b = el("button", { type: "button", class: "btn btn-ghost btn-sm" }, label); b.onclick = () => copyText(text(), b); return b; };
+      const plain = () => rows.map(([id, n]) => `${n}x ${matName(id)}`).join("\n");
+      // Auctionator: list name, then each item as an exact search with the quantity, separated by ^
+      const auctionator = () => [listName, ...rows.map(([id, n]) => `"${matName(id)}";;;;;;;;;;;#;;${n}`)].join("^");
+      // TSM: group import string with exact quantities, i:ItemID:Quantity separated by commas
+      const tsm = () => rows.map(([id, n]) => `i:${id}:${n}`).join(",");
+      return el("div", { class: "shop-section" },
+        el("div", { class: "shop-head" },
+          el("h4", {}, title),
+          el("div", { class: "shop-btns" }, btn("Copy", plain), btn("Auctionator", auctionator), btn("TSM", tsm))),
+        ...rows.map(([id, n]) => el("div", { class: "plan-line" }, matLink(id, n))));
+    }) : [el("p", { class: "muted" }, mats ? "Nothing to buy." : "Loading mats…")]));
 
     const groups = [...mail.entries()].sort((a, b) => (a[0] ? 0 : 1) - (b[0] ? 0 : 1) || a[0].localeCompare(b[0]));
     const mailText = ([who, g]) => `${who ? `Mail ${who}` : "No crafter picked yet"} (for ${g.items.map(([n, q]) => `${q}x ${n}`).join(", ")})\n`
@@ -683,7 +700,6 @@ function renderPlanner() {
       el("div", { class: "plan-mail-for" }, "for " + g.items.map(([n, q]) => `${q}× ${n}`).join(", ")),
       ...sortMats(g.mats).map(([id, n]) => el("div", { class: "plan-line" }, matLink(id, n)))); }));
 
-    shopCopy.onclick = () => copyText(sortMats(shop).map(([id, n]) => `${n}x ${matName(id)}`).join("\n"), shopCopy);
     mailCopy.onclick = () => copyText(groups.map(mailText).join("\n\n"), mailCopy);
     refreshTooltips();
   }

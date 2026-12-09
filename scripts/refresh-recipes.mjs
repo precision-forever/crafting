@@ -433,6 +433,24 @@ async function main() {
   }
   const used = new Set(Object.values(MATS.mats).flat().map(([id]) => String(id)));
   const items = Object.fromEntries(Object.entries(MATS.items).filter(([k]) => used.has(k)).sort((a, b) => a[0] - b[0]));
+  // 4th value: 1 if vendors are the only source (thread, dyes, vials, flux...), so the Planner lists it
+  // under Vendor; 0 for anything that also drops, is gathered or crafted (Auction House).
+  // Known mats keep their value; new mats are checked against Wowhead's item category lists.
+  let prevItems = {};
+  try { prevItems = JSON.parse(fs.readFileSync("data/mats.json", "utf8")).items || {}; } catch { /* first run */ }
+  const fresh = Object.keys(items).filter((k) => !(prevItems[k] && prevItems[k].length > 3));
+  const sources = {};
+  if (fresh.length) {
+    for (const cat of ["trade-goods", "reagents", "consumables", "gems", "quest", "miscellaneous", "containers", "projectiles", "armor", "weapons", "recipes", "keys"]) {
+      for (const r of await listview(`/items/${cat}`, "listviewitems")) if (fresh.includes(String(r.id))) sources[r.id] = r.source || [];
+    }
+  }
+  const VENDOR_ONLY = new Set([4, 5, 16]); // vendor, quest, and a vendor-related code Wowhead pairs with vials
+  for (const [k, v] of Object.entries(items)) {
+    if (prevItems[k] && prevItems[k].length > 3) { v[3] = prevItems[k][3]; continue; }
+    const src = sources[k] || [];
+    v[3] = src.includes(5) && src.every((c) => VENDOR_ONLY.has(c)) ? 1 : 0;
+  }
   const block = (o, f) => Object.entries(o).map(([k, v]) => `  "${k}": ${f(v)}`).join(",\n");
   if (Object.keys(MATS.mats).length > known.size * 0.8) {
     fs.writeFileSync("data/mats.json", `{"items": {\n${block(items, (v) => JSON.stringify(v))}\n},\n"mats": {\n${block(Object.fromEntries(Object.entries(MATS.mats).sort()), (v) => JSON.stringify(v))}\n},\n"yield": {\n${block(Object.fromEntries(Object.entries(MATS.yield).sort()), String)}\n}}\n`);

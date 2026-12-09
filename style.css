@@ -1105,3 +1105,9 @@ body.dialog-open::after { content: ""; position: fixed; inset: 0; z-index: 999; 
 }
 .plan-mail-name.bubble::after { opacity: 1; transform: translate(-50%, 0); }
 .plan-mail-for { margin-top: 2px; }
+
+.shop-section + .shop-section { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.shop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.shop-head h4 { margin: 0; font-size: 13px; color: var(--gold); display: flex; align-items: baseline; gap: 8px; }
+.shop-cost { font-size: 12px; font-weight: 400; color: var(--muted); }
+.shop-btns { display: flex; gap: 6px; }
