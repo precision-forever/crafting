@@ -992,14 +992,18 @@ body { padding-bottom: 44px; }
 
 /* ---------- Planner ---------- */
 body.planning .toolbar-actions { display: none; }
+/* the planner draws its own boxes: no outer list box, gaps show the page background */
+body.planning .items { border: 0 !important; border-radius: 0 !important; background: none !important; overflow: visible !important; }
 .all-icon.plan-icon { font-size: 13px; }
 .plan-add { position: relative; margin-bottom: 14px; }
 .plan-search {
-  width: 100%; padding: 11px 14px; border-radius: 10px;
-  border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  width: 100%; padding: 11px 14px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
   font: 400 15px Inter, sans-serif; outline: none;
 }
-.plan-search:focus { border-color: var(--gold-dim); }
+.plan-search:focus, .plan-qty:focus, .plan-crafter:focus {
+  outline: none; border-color: var(--gold-dim); box-shadow: 0 0 0 3px rgba(240, 195, 90, .15);
+}
 .plan-results {
   position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20;
   max-height: 360px; overflow-y: auto;
@@ -1032,7 +1036,6 @@ body.planning .toolbar-actions { display: none; }
 }
 .plan-crafter { grid-area: crafter; width: 100%; }
 .plan-qty { grid-area: qty; width: 100%; text-align: right; font-size: 14px; }
-.plan-qty:focus, .plan-crafter:focus { outline: none; border-color: var(--gold-dim); }
 .plan-remove {
   grid-area: x; width: 28px; height: 28px; border-radius: 8px; border: 1px solid transparent;
   background: none; color: var(--muted); font-size: 18px; cursor: pointer;
