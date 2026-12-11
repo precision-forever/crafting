@@ -671,7 +671,10 @@ function renderPlanner() {
       const btn = (label, text) => { const b = el("button", { type: "button", class: "btn btn-ghost btn-sm" }, label); b.onclick = () => copyText(text(), b); return b; };
       const plain = () => rows.map(([id, n]) => `${n}x ${matName(id)}`).join("\n");
       // Auctionator: list name, then each item as an exact search with the quantity, separated by ^
-      const auctionator = () => [listName, ...rows.map(([id, n]) => `"${matName(id)}";;;;;;;;;;;#;;${n}`)].join("^");
+      // The list name carries the date and time: importing a name Auctionator already has can keep that
+      // list's old items, so each copy makes a fresh list (e.g. "Precision AH Dec 11 11:58")
+      const stamp = () => new Date().toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: false }).replace(",", "");
+      const auctionator = () => [`${listName} ${stamp()}`, ...rows.map(([id, n]) => `"${matName(id)}";;;;;;;;;;;#;;${n}`)].join("^");
       // TSM: group import string with exact quantities, i:ItemID:Quantity separated by commas
       const tsm = () => rows.map(([id, n]) => `i:${id}:${n}`).join(",");
       return el("div", { class: "shop-section" },
