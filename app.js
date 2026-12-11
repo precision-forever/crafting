@@ -533,12 +533,27 @@ function totals(idx) {
 
 const sortMats = (map) => [...map.entries()].sort((a, b) => matName(a[0]).localeCompare(matName(b[0])));
 
-function copyText(text, btn) {
-  const label = btn.textContent;
-  navigator.clipboard.writeText(text).then(
-    () => { btn.textContent = "Copied!"; },
-    () => { btn.textContent = "Copy failed"; },
-  ).finally(() => setTimeout(() => { btn.textContent = label; }, 2000));
+// Older copy method, used when the browser refuses navigator.clipboard (e.g. right after switching
+// back from the game window)
+function copyFallback(text) {
+  const ta = el("textarea", { readonly: "", style: "position:fixed;top:-1000px;opacity:0" });
+  ta.value = text;
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+async function copyText(text, btn) {
+  if (!btn.dataset.label) btn.dataset.label = btn.textContent; // the real label, even if clicked again mid-"Copied!"
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch { ok = copyFallback(text); }
+  btn.textContent = ok ? "Copied!" : "Copy failed, click again";
+  btn.classList.toggle("copy-failed", !ok);
+  clearTimeout(btn._reset);
+  btn._reset = setTimeout(() => { btn.textContent = btn.dataset.label; btn.classList.remove("copy-failed"); }, ok ? 2000 : 5000);
 }
 
 function renderPlanner() {

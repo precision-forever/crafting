@@ -1111,3 +1111,4 @@ body.dialog-open::after { content: ""; position: fixed; inset: 0; z-index: 999; 
 .shop-head h4 { margin: 0; font-size: 13px; color: var(--gold); display: flex; align-items: baseline; gap: 8px; }
 .shop-cost { font-size: 12px; font-weight: 400; color: var(--muted); }
 .shop-btns { display: flex; gap: 6px; }
+.btn.copy-failed { border-color: #e06c6c; color: #e06c6c; }
