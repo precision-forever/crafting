@@ -355,6 +355,8 @@ function render() {
 /* ---------- Planner ---------- */
 // Each person's plan lives in their own browser: [{ k: "i13444" | "s20034", q: 4, c: "Crafter Name" }]
 const PLAN_KEY = "precision-crafting:plan";
+// Notice shown at the top of the Planner. Set to "" to hide it.
+const PLANNER_NOTICE = "Blizzard's recent hotfix changed the mats for many recipes. The mats here aren't updated yet, so double-check amounts in game before you buy.";
 let plan = [];
 let mats = null;          // data/mats.json: { items: {id: [name, quality, icon]}, mats: {key: [[id, n]]}, yield: {key: n} }
 let matsLoading = null;
@@ -604,6 +606,7 @@ function renderPlanner() {
     if (e.key === "Enter" && found[0]) { e.preventDefault(); input.value = ""; results.hidden = true; addToPlan(found[0].it); }
     if (e.key === "Escape") { input.value = ""; results.hidden = true; }
   });
+  if (PLANNER_NOTICE) wrap.append(el("div", { class: "plan-notice", role: "note" }, el("span", { class: "plan-notice-icon", "aria-hidden": "true" }, "!"), PLANNER_NOTICE));
   const simsBtn = el("button", { type: "button", class: "btn btn-ghost", onclick: openWowsims }, "Import from WoWSims");
   wrap.append(el("div", { class: "plan-add" }, el("div", { class: "plan-add-row" }, input, simsBtn), results));
   if (prevText) { input.value = prevText; showResults(); }

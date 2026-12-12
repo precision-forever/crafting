@@ -1112,3 +1112,13 @@ body.dialog-open::after { content: ""; position: fixed; inset: 0; z-index: 999; 
 .shop-cost { font-size: 12px; font-weight: 400; color: var(--muted); }
 .shop-btns { display: flex; gap: 6px; }
 .btn.copy-failed { border-color: #e06c6c; color: #e06c6c; }
+
+.plan-notice {
+  display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; padding: 9px 12px;
+  border: 1px solid rgba(240, 195, 90, .3); border-radius: 10px; background: rgba(240, 195, 90, .07);
+  font-size: 13px; line-height: 1.45; color: var(--text);
+}
+.plan-notice-icon {
+  flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px;
+  border-radius: 50%; background: var(--gold); color: #1a1408; font: 800 12px Inter, sans-serif;
+}
