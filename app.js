@@ -356,7 +356,7 @@ function render() {
 // Each person's plan lives in their own browser: [{ k: "i13444" | "s20034", q: 4, c: "Crafter Name" }]
 const PLAN_KEY = "precision-crafting:plan";
 // Notice shown at the top of the Planner. Set to "" to hide it.
-const PLANNER_NOTICE = "Blizzard's recent hotfix changed the mats for many recipes. The mats here aren't updated yet, so double-check amounts in game before you buy.";
+const PLANNER_NOTICE = "";
 let plan = [];
 let mats = null;          // data/mats.json: { items: {id: [name, quality, icon]}, mats: {key: [[id, n]]}, yield: {key: n} }
 let matsLoading = null;
