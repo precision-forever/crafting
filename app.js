@@ -1510,7 +1510,6 @@ function renderTools() {
     state.query.trim()
       ? select("sort", "Sort results", app.resultSort || "", [["", "Best match"], ...Object.entries(SORTS).map(([k, v]) => [k, v[0]])], (v) => { app.resultSort = v || null; render(); })
       : select("sort", "Sort items", state.sort, Object.entries(SORTS).map(([k, v]) => [k, v[0]]), (v) => go({ sort: v }, { replace: true })),
-    PHONE.matches ? null : el("label", { class: "btn check", title: "Bind on Pickup items can only be used by the person who crafts them" }, el("input", { type: "checkbox", id: "hide-bop", checked: state.hideBop, onchange: (e) => go({ hideBop: e.target.checked }, { replace: true }) }), el("span", { class: "tick" }, icon("check")), "Hide BoP"),
     el("button", { type: "button", id: "filter-btn", class: "btn" + (app.filtersOpen ? " pressed" : ""), "aria-expanded": String(app.filtersOpen), "aria-controls": "filters", onclick: () => { app.filtersOpen = !app.filtersOpen; renderTools(); renderFilters(); renderChips(); renderRuler(lastList?.hits || []); $("#filter-btn").focus(); } }, icon("filter"), "Filters", n ? count(n) : null),
   ].filter(Boolean));
 }
@@ -1523,9 +1522,9 @@ function renderFilters() {
   const opt = (id, label, on, fn, cls = "") => el("button", { type: "button", id, class: `opt ${cls}${on ? " on" : ""}`, "aria-pressed": String(on), onclick: fn }, label);
   const group = (label, ...opts) => el("div", { class: "f-group", role: "group", "aria-label": label }, el("span", { class: "f-label" }, label), ...opts);
   $("#f-groups").replaceChildren(
-    PHONE.matches ? el("label", { class: "opt check" }, el("input", { type: "checkbox", id: "hide-bop", checked: state.hideBop, onchange: (e) => go({ hideBop: e.target.checked }, { replace: true }) }), el("span", { class: "tick" }, icon("check")), "Hide BoP") : "",
     group("Rarity", Object.entries(RARITY).map(([q, name]) => opt(`f-q${q}`, name, state.rarity.has(+q), () => go({ rarity: flip(state.rarity, +q), item: null }, { replace: true }), `q${q}`))),
     group("Recipe from", Object.entries(SOURCES).map(([id, [name]]) => opt(`f-${id}`, name, state.source.has(id), () => go({ source: flip(state.source, id), item: null }, { replace: true })))),
+    group("BoP items", el("label", { class: "opt check", title: "Bind on Pickup items can only be used by the person who crafts them" }, el("input", { type: "checkbox", id: "hide-bop", checked: state.hideBop, onchange: (e) => go({ hideBop: e.target.checked }, { replace: true }) }), el("span", { class: "tick" }, icon("check")), "Hide BoP")),
     state.view === "crafter" ? "" : group("Guild", opt("f-missing", "Nobody can craft it yet", state.missing, () => go({ missing: !state.missing, item: null }, { replace: true }))));
   $("#f-clear").hidden = !filterCount();
 }

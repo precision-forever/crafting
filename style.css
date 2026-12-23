@@ -12,7 +12,7 @@
   --plate: #25272b;
   --plate-2: #2f3236;
   --well: #111215;
-  --well-2: #24272c;
+  --well-2: #101113; /* rows under the mouse, and opened ones */
   --rule: #34373d;
   --rule-soft: #2a2c31;
   --chalk: #edebe6;
@@ -475,7 +475,6 @@ body.dialog-open::after { content: ""; position: fixed; inset: 0; z-index: 999; 
   .searching .profbar, .searching .head-text h1 { display: none; }
   .searching .head { margin-bottom: 10px; }
   .searching .stats { margin-top: 0; }
-  .f-groups > .check { justify-self: start; padding: 6px 11px; }
   .f-group .opt { padding: 6px 11px; }
   .plan-bar .spacer { display: none; }
   .plan-bar .btn { flex: 1 1 auto; justify-content: center; min-height: 40px; }
