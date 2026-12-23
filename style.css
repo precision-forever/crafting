@@ -462,7 +462,7 @@ html { scrollbar-gutter: stable; } /* the page scrollbar's space is always kept 
 
 /* ---------- Phones ---------- */
 @media (max-width: 820px) {
-  :root { --foot: 0px; --tabs: calc(58px + env(safe-area-inset-bottom)); }
+  :root { --foot: 0px; --safe: 0px; --tabs: calc(58px + var(--safe)); }
   body { padding-bottom: 0; }
   .topbar { padding: 10px 14px; }
   .search input, .field, .dialog input { font-size: 16px; } /* smaller than 16px makes iPhones zoom in */
@@ -548,12 +548,17 @@ html { scrollbar-gutter: stable; } /* the page scrollbar's space is always kept 
   .foot { position: static; justify-content: flex-start; margin-top: 28px; padding: 16px 14px calc(var(--tabs) + 18px); }
   .foot-status { flex-direction: column; }
   .toast { bottom: calc(var(--tabs) + 12px); width: max-content; }
-  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(4, 1fr); height: var(--tabs); padding: 0 6px env(safe-area-inset-bottom); border-top: 1px solid var(--rule); background: var(--iron); }
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(4, 1fr); height: var(--tabs); padding: 0 6px var(--safe); border-top: 1px solid var(--rule); background: var(--iron); }
   .tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0; border: 0; background: none; color: var(--ash); font-size: 12px; }
   .tabbar .i { width: 22px; height: 22px; }
   .tabbar .on { color: var(--brass); font-weight: 600; }
   .tab-i { position: relative; display: grid; }
   .tab-n { position: absolute; left: 14px; top: -5px; min-width: 16px; padding: 0 4px; border-radius: 6px; background: var(--brass); color: #1a1408; font-size: 12px; font-weight: 600; line-height: 16px; text-align: center; }
+}
+
+/* Room for the iPhone home line. Not on Android: Chrome there changes this space while scrolling, which made the bar jump */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 820px) { :root { --safe: env(safe-area-inset-bottom); } }
 }
 
 @media (prefers-reduced-motion: reduce) {
