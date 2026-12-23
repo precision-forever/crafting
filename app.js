@@ -1057,9 +1057,9 @@ const matQuality = (id) => mats?.items?.[id]?.[1] ?? 1;
 const isVendor = (id) => mats?.items?.[id]?.[3] === 1; // only sold by vendors (thread, dyes, vials, flux…)
 const matLink = (id) => el("a", { class: `item q${matQuality(id)}`, href: `${WOWHEAD}/item=${id}`, target: "_blank", rel: "noopener" }, matName(id));
 // Every amount in a list is as wide as the longest one, so icons and names line up
-const widest = (list) => Math.max(2, ...list.map(([, n]) => n.toLocaleString().length));
+const widest = (list) => Math.max(2, ...list.map(([, n]) => n.toLocaleString().length)) + 1; // and the ×
 const matList = (list) => el("ul", { class: "mats", style: `--own:${widest(list)}ch` }, list.map(([id, n]) =>
-  el("li", {}, el("span", { class: "n" }, n.toLocaleString()), itemIcon(`i${id}`, { quality: matQuality(id), glyph: "p-engineering", cls: "ico-s" }), matLink(id))));
+  el("li", {}, el("span", { class: "n" }, `${n.toLocaleString()}×`), itemIcon(`i${id}`, { quality: matQuality(id), glyph: "p-engineering", cls: "ico-s" }), matLink(id))));
 
 // Tells Wowhead's script about new links, so hovering them shows the in-game tooltip
 let tipTimer;
@@ -1272,7 +1272,7 @@ function renderPlanner() {
       const box = matBoxes.get(l.k), m = lineMats(l);
       if (!mats) { box.replaceChildren(el("span", { class: "muted" }, "Loading mats…")); continue; }
       if (!m) { box.replaceChildren(el("span", { class: "muted" }, "Mats not known for this one yet.")); continue; }
-      box.replaceChildren(...m.list.map(([id, n]) => el("span", { class: "mat" }, el("b", {}, n.toLocaleString()), itemIcon(`i${id}`, { quality: matQuality(id), glyph: "p-engineering", cls: "ico-xs" }), matLink(id))),
+      box.replaceChildren(...m.list.map(([id, n]) => el("span", { class: "mat" }, el("b", {}, `${n.toLocaleString()}×`), itemIcon(`i${id}`, { quality: matQuality(id), glyph: "p-engineering", cls: "ico-xs" }), matLink(id))),
         m.makes > 1 ? el("span", { class: "muted" }, `${plural(m.crafts, "craft")}, makes ${m.makes} each`) : "");
     }
     if (!lines.length) return;

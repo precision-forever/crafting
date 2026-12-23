@@ -289,7 +289,7 @@ body[data-view=featured] .row:not(:hover) .star.on:not(:focus-visible) { opacity
 .ghost-line { height: 12px; margin: 6px 0; border-radius: 3px; background: var(--plate); }
 .ghost-line:nth-child(2) { width: 70%; } .ghost-line:nth-child(3) { width: 45%; }
 .mats li { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 8px; padding: 2px 0; line-height: 23px; }
-.mats .n { width: var(--wide, var(--own)); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+.mats .n { width: var(--wide, var(--own)); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ash); }
 .mats .item { font-weight: 500; }
 .names { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .names li { display: inline-flex; align-items: center; }
@@ -369,7 +369,7 @@ body[data-view=featured] .row:not(:hover) .star.on:not(:focus-visible) { opacity
 .mat .ico { width: 19px; height: 19px; }
 .mats .ico { width: 23px; height: 23px; }
 .mat .ico, .mats .ico { transform: translateY(-1px); } /* the font sets digits a little high in their line */
-.mat b { font-variant-numeric: tabular-nums; }
+.mat b { font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ash); }
 .mat .item { font-weight: 500; }
 .plan-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
 .plan-next { justify-content: flex-end; margin: 0 0 10px; }
