@@ -1,16 +1,24 @@
 {
-  "checked": "2026-12-07T03:31:36.089Z",
+  "checked": "2026-12-23T22:38:32.584Z",
   "mode": "incremental",
-  "requests": 21,
-  "newRecipes": [],
+  "requests": 54,
+  "newRecipes": [
+    "blessed moonwell water",
+    "dark iron brazier",
+    "wisplight lantern",
+    "moongazer's lens",
+    "drums of glory",
+    "centaur hoofwarmers",
+    "shroud of stars"
+  ],
   "changed": true,
   "recipes": {
-    "Alchemy": 176,
-    "Blacksmithing": 429,
-    "Enchanting": 229,
-    "Engineering": 249,
-    "Leatherworking": 510,
-    "Tailoring": 409,
+    "Alchemy": 177,
+    "Blacksmithing": 430,
+    "Enchanting": 230,
+    "Engineering": 250,
+    "Leatherworking": 512,
+    "Tailoring": 410,
     "Cooking": 128
   }
 }

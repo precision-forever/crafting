@@ -33,7 +33,7 @@ const STORE = {
 
 // Short names used on phones and in the crafters list
 const SHORT = { alchemy: "Alch", blacksmithing: "BS", enchanting: "Ench", engineering: "Engi", leatherworking: "LW", tailoring: "Tailor", cooking: "Cook" };
-const RARITY = { 1: "Common", 2: "Uncommon", 3: "Rare", 4: "Epic" };
+const RARITY = { 1: "Common", 2: "Uncommon", 3: "Rare", 4: "Epic", 5: "Legendary" };
 
 // What people type in raid chat
 const SLANG = {
@@ -945,7 +945,7 @@ function drawRuler() {
     c.globalAlpha = i * 5 >= state.skill[0] && i * 5 <= state.skill[1] ? 0.95 : 0.2;
     const full = Math.max(3, (base - 10) * Math.sqrt(total / tall));
     let y = base - 1;
-    for (const q of [1, 2, 3, 4]) {
+    for (const q of [1, 2, 3, 4, 5]) {
       if (!b[q]) continue;
       const part = (full * b[q]) / total;
       c.fillStyle = color(`--q${q}`);
