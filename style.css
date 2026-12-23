@@ -299,7 +299,9 @@ body[data-view=featured] .row:not(:hover) .star.on:not(:focus-visible) { opacity
 .empty p { max-width: 52ch; margin: 0 auto 14px; }
 .near { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .near-btn { display: inline-flex; align-items: center; gap: 9px; padding: 5px 10px; border: 1px solid transparent; border-radius: 6px; background: none; font-weight: 600; }
-.near-btn span:last-child { color: var(--q); }
+.near-btn .near-name { color: var(--q); }
+.near-where { color: var(--ash); font-size: 13px; font-weight: 400; }
+.near + .btn { margin-top: 14px; }
 .near-btn:hover { border-color: #fff; }
 
 /* ---------- Crafters ---------- */

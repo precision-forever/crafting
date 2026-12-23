@@ -539,6 +539,17 @@ function typos(a, b, max) {
   return one[b.length];
 }
 // Closest names when nothing matches ("flaks of titens")
+// Matches for a search that are outside the profession or group being looked at
+function elsewhere(q) {
+  const out = [];
+  for (const it of app.index.values()) {
+    if ((state.hideBop && it.bop) || (state.rarity.size && !state.rarity.has(it.quality)) || (state.missing && it.crafters.length)) continue;
+    if (state.source.size && ![...state.source].some((s) => SOURCES[s][1](it))) continue;
+    const m = match(it, q);
+    if (m) out.push([m.score, it]);
+  }
+  return out.sort((a, b) => b[0] - a[0] || b[1].skill - a[1].skill || byName(a[1], b[1])).map((x) => x[1]);
+}
 function closest(q, n = 5) {
   const words = q.words.filter((w) => w.length > 2);
   if (!words.length) return [];
@@ -680,12 +691,21 @@ function nothing(found) {
     return empty(`${plural(found.bop, "match", "matches")}, but ${found.bop === 1 ? "it binds" : "they bind"} when picked up, so only the crafter can use ${found.bop === 1 ? "it" : "them"}.`,
       act("Show BoP items", () => go({ hideBop: false }, { replace: true })));
   }
+  if (found.q && state.view !== "all") {
+    const there = elsewhere(found.q), here = $("#title").textContent;
+    if (there.length) {
+      return empty(state.view === "crafter" ? `Not in the recipes shown for ${state.who}, but it's on the site:` : there.length === 1 ? `Not in ${here}, but it's in another category:` : `Nothing in ${here}, but there are ${there.length} matches in other categories:`,
+        el("div", { class: "near" }, there.slice(0, 5).map((it) => el("button", { type: "button", class: "near-btn", onclick: () => go({ view: it.prof.id, group: it.group, who: null, only: false, item: null, skill: [0, MAX_SKILL] }) },
+          itemIcon(it.k, { quality: it.quality, glyph: `p-${it.prof.id}`, cls: "ico-s" }), el("span", { class: `near-name q${it.quality}` }, it.name), el("span", { class: "near-where" }, `${it.prof.name}: ${it.group}`)))),
+        there.length > 5 ? act(`See all ${there.length} matches`, () => go({ view: "all", group: null, who: null, only: false, item: null, skill: [0, MAX_SKILL] })) : null);
+    }
+  }
   if (filterCount()) return empty("Nothing matches those filters.", act("Clear filters", clearFilters));
   if (found.q) {
     const near = closest(found.q);
     return empty(near.length ? "Nothing matches exactly. Did you mean one of these?" : "Nothing matches that search.",
       near.length ? el("div", { class: "near" }, near.map((it) => el("button", { type: "button", class: "near-btn", onclick: () => search(it.name) },
-        itemIcon(it.k, { quality: it.quality, glyph: `p-${it.prof.id}`, cls: "ico-s" }), el("span", { class: `q${it.quality}` }, it.name)))) : act("Clear search", () => search("")));
+        itemIcon(it.k, { quality: it.quality, glyph: `p-${it.prof.id}`, cls: "ico-s" }), el("span", { class: `near-name q${it.quality}` }, it.name)))) : act("Clear search", () => search("")));
   }
   return empty("Nothing to show here.");
 }
