@@ -120,6 +120,9 @@ const app = {
 };
 
 const PHONE = matchMedia("(max-width: 820px)");
+// On phones only the part above the bottom bar scrolls, so the browser never moves the bar
+const scroller = () => (PHONE.matches ? $("#page") : document.scrollingElement);
+const scrolled = () => Math.round(scroller().scrollTop);
 const TOUCH = matchMedia("(hover: none)");
 
 /* ---------- Helpers ---------- */
@@ -260,7 +263,7 @@ const iconSeen = "IntersectionObserver" in window ? new IntersectionObserver((en
     if (isIntersecting) box._wait = setTimeout(() => { box._asked = true; fillIcon(box); }, 200);
     else if (box._asked) { box._asked = false; letGo(box.dataset.icon); }
   }
-}, { rootMargin: "120px" }) : null;
+}, { rootMargin: "120px", scrollMargin: "120px" }) : null;
 
 const knownIcon = (k) => icons[k] || mats?.icons?.[k] || (k[0] === "i" && mats?.items?.[k.slice(1)]?.[2]);
 // Pictures already loaded are kept, so redrawing a list shows them right away with no flash of the placeholder
@@ -665,7 +668,7 @@ function renderList() {
       if ("IntersectionObserver" in window) {
         moreObserver = new IntersectionObserver((entries) => {
           if (entries.some((e) => e.isIntersecting)) { app.limit = drawn + PAGE; draw(app.limit); }
-        }, { rootMargin: "800px" });
+        }, { root: PHONE.matches ? $("#page") : null, rootMargin: "800px" });
         moreObserver.observe(more);
       } else draw(Infinity);
     }
@@ -837,7 +840,7 @@ function toggleRow(k) {
     // bring the bottom into view if it opened below the fold
     const over = d.getBoundingClientRect().bottom - (innerHeight - ($(".foot").offsetHeight || 0) - ($("#tabbar").offsetHeight || 0));
     const room = r.getBoundingClientRect().top - $(".topbar").offsetHeight - 44;
-    if (over > 0) scrollBy({ top: Math.min(over + 12, Math.max(0, room)), behavior: calm() ? "auto" : "smooth" });
+    if (over > 0) scroller().scrollBy({ top: Math.min(over + 12, Math.max(0, room)), behavior: calm() ? "auto" : "smooth" });
   }
   writeUrl(true);
 }
@@ -1664,10 +1667,10 @@ function showStatus(sel, iso, staleDays) {
 
 /* ---------- Navigation ---------- */
 // What Back needs to land where you were: how much of the list was drawn, how far down, and where a search began
-const place = () => ({ limit: app.limit, y: Math.round(scrollY), before: app.before });
+const place = () => ({ limit: app.limit, y: scrolled(), before: app.before });
 const keepPlace = () => { try { history.replaceState(place(), ""); } catch { /* fine */ } };
 function goToPlace(y) {
-  const to = () => scrollTo(0, y);
+  const to = () => scroller().scrollTo(0, y);
   to();
   app.hold = to; // names arriving can change row heights: stay put until the person moves
 }
@@ -1675,7 +1678,7 @@ function goToPlace(y) {
 function goToRow(k) {
   const to = () => {
     const r = $(`.row[data-row="${k}"]`);
-    if (r) scrollTo(0, Math.max(0, r.getBoundingClientRect().top + scrollY - $(".topbar").offsetHeight - ($(".row-head")?.offsetHeight || 0) - 8));
+    if (r) scroller().scrollTo(0, Math.max(0, r.getBoundingClientRect().top + scrolled() - $(".topbar").offsetHeight - ($(".row-head")?.offsetHeight || 0) - 8));
   };
   to();
   app.hold = to;
@@ -1738,7 +1741,7 @@ function go(changes, { replace = false } = {}) {
   app.limit = PAGE;
   render();
   writeUrl(replace);
-  if (from !== state.view + state.who + state.group && scrollY > 0) scrollTo(0, 0);
+  if (from !== state.view + state.who + state.group && scrolled() > 0) scroller().scrollTo(0, 0);
   keepPlace();
 }
 
@@ -1750,7 +1753,7 @@ function search(text) {
   if (!now) app.resultSort = null;
   let back = null;
   if (now && !was) {
-    app.before = { view: state.view, group: state.group, who: state.who, only: state.only, missing: state.missing, skill: state.skill, y: Math.round(scrollY), limit: app.limit };
+    app.before = { view: state.view, group: state.group, who: state.who, only: state.only, missing: state.missing, skill: state.skill, y: scrolled(), limit: app.limit };
     Object.assign(changes, { view: "all", group: null, who: null, only: false, skill: [0, MAX_SKILL], missing: false });
   } else if (!now && was && app.before) {
     const { y, limit, ...rest } = app.before;
@@ -1759,7 +1762,7 @@ function search(text) {
     back = { y, limit };
   }
   go(changes, { replace: !!was });
-  if (now && scrollY > 0) scrollTo(0, 0);
+  if (now && scrolled() > 0) scroller().scrollTo(0, 0);
   if (back) { app.limit = back.limit || PAGE; render(); goToPlace(back.y || 0); }
 }
 
@@ -1825,7 +1828,7 @@ async function start() {
     goToPlace(s.y || 0);
   });
   let placing;
-  addEventListener("scroll", () => { clearTimeout(placing); placing = setTimeout(keepPlace, 250); }, { passive: true });
+  addEventListener("scroll", () => { clearTimeout(placing); placing = setTimeout(keepPlace, 250); }, { passive: true, capture: true });
   for (const e of ["wheel", "touchmove", "pointerdown", "keydown"]) addEventListener(e, () => { app.hold = null; }, { passive: true, capture: true });
   addEventListener("storage", (e) => { if (e.key === STORE.plan || e.key === null) syncPlan(); if (e.key === STORE.lists && state.view === "planner") render(); });
   document.addEventListener("pointerdown", (e) => { if (app.listsOpen && !e.target.closest(".saved, .toast")) { app.listsOpen = false; $("#lists")?.remove(); $("#lists-btn")?.setAttribute("aria-expanded", "false"); $("#lists-btn")?.classList.remove("pressed"); } });

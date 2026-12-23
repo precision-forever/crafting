@@ -3,7 +3,9 @@
 // Incremental by default: it loads each profession's three list pages (21 pages in all),
 // keeps what data/crafts.json already knows about existing recipes (source, reputation,
 // Bind on Pickup, group, quality, Merchant's Favor), and only looks up details for recipes
-// that are new. Skill levels and the recipe list itself always come fresh from the lists.
+// that are new. Recipes still without a source are checked again on every run, using the same
+// list pages (plus at most SOURCE_PAGES pattern pages, for drops and vendors without a name).
+// Skill levels and the recipe list itself always come fresh from the lists.
 // Run with --full to look everything up again (about 2,000 requests; Wowhead may block that).
 //
 // It goes slowly (one request at a time with a pause between) and stops without writing
@@ -39,7 +41,8 @@ const SKIP = new Set(["Disenchant"]);
 const FULL = (globalThis.process?.argv || []).includes("--full");
 const PAGE_GAP = 1500; // ms between www.wowhead.com pages
 const TIP_GAP = 400;   // ms between tooltip requests
-const stats = { requests: 0, looked: 0 };
+const SOURCE_PAGES = 10; // pattern pages per run spent on known recipes that still have no source
+const stats = { requests: 0, looked: 0, sourcePages: 0, foundSources: [] };
 
 /* ---------- fetching ---------- */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -153,7 +156,7 @@ const teaches = (name) => String(name || "").replace(/^\d/, "").replace(/^(Patte
 const plain = (html) => (html || "").replace(/<br\s*\/?>/g, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ");
 
 /* ---------- source text ---------- */
-const SRC = { 2: "Drop", 4: "Quest", 5: "Vendor", 6: "Trainer", 7: "Discovery", 16: "Fishing", 21: "Pickpocket", 10: "Starter" };
+const SRC = { 1: "Crafted", 2: "Drop", 4: "Quest", 5: "Vendor", 6: "Trainer", 7: "Discovery", 16: "Fishing", 21: "Pickpocket", 10: "Starter" };
 // Wowhead lists a recipe's sources in `source` and the NPC/zone behind each one at the
 // same position in `sourcemore`, so names are matched to their own source type
 // (a boss that drops it isn't also listed as a vendor).
@@ -178,6 +181,14 @@ function pageList(html, id) {
   try { return JSON.parse(html.slice(j, e + 1)); } catch { return []; }
 }
 
+// Raids whose trash shares one drop table: many droppers, but not a world drop
+const RAID_ZONES = { 16597: "Hyjal Summit", 16871: "Barrow Deeps" };
+function raidTrash(drop) {
+  const zones = [...new Set(drop.flatMap((n) => n.location || []))];
+  if (!zones.length || !zones.every((z) => RAID_ZONES[z])) return null;
+  return `${zones.map((z) => RAID_ZONES[z]).sort().join(" and ")} trash`;
+}
+
 async function pagePairs(r) {
   let html = "";
   try { html = await get(`${BASE}/item=${r.id}`); } catch (e) { if (e instanceof Pushback) throw e; return null; }
@@ -189,7 +200,8 @@ async function pagePairs(r) {
       else pairs.push({ c, m: null });
     } else if (c === 2) {
       const drop = pageList(html, "dropped-by");
-      pairs.push({ c, m: drop.length === 1 ? { n: drop[0].name, t: 1 } : null }); // many droppers = world drop
+      const name = drop.length === 1 ? drop[0].name : raidTrash(drop);
+      pairs.push({ c, m: name ? { n: name, t: 1 } : null }); // many droppers in many places = world drop
     } else {
       pairs.push({ c, m: null });
     }
@@ -323,6 +335,22 @@ async function buildProfession(p, prev) {
     bySpell.set(+sp[1], list);
   });
 
+  // A known recipe that never got a source: Wowhead may have learned it since. Uses the lists
+  // already loaded, and opens the pattern's own page only when a drop or vendor has no name.
+  async function findSource(s, name) {
+    const patterns = recipes.filter((r) => teaches(r.name) === name.toLowerCase());
+    const codes = new Set([...(s.source || []), ...patterns.flatMap((r) => r.source || [])]);
+    if (![...codes].some((c) => SRC[c])) return "";
+    for (const r of patterns) {
+      const vague = (r.source || []).some((c) => c === 2 || c === 5) && !(r.sourcemore || []).some((m) => m.n);
+      if (!vague || r.pairs || stats.sourcePages >= SOURCE_PAGES) continue;
+      stats.sourcePages++;
+      const found = await pagePairs(r);
+      if (found) r.pairs = found;
+    }
+    return sourceText([...codes].sort((a, b) => (a === 6 ? -1 : b === 6 ? 1 : a - b)), patterns.flatMap(sourcePairs));
+  }
+
   const items = [];
   const seen = new Set();
   for (const s of spells) {
@@ -340,6 +368,10 @@ async function buildProfession(p, prev) {
     if (old) {
       // Known recipe: keep what we already found, refresh skill and (for items) quality from the lists
       for (const f of ["source", "mf", "rep", "group", "bop"]) if (old[f] !== undefined) it[f] = old[f];
+      if (!it.source) {
+        const found = await findSource(s, name);
+        if (found) { it.source = found; stats.foundSources.push(name); }
+      }
       const q = it.type === "item" ? info.get(it.id)?.[3] : null;
       it.quality = Number.isInteger(q) ? Math.max(1, q) : (old.quality ?? 1);
       it.known = true;
@@ -472,10 +504,11 @@ async function main() {
     mode: FULL ? "full" : "incremental",
     requests: stats.requests,
     newRecipes: [...allNew],
+    foundSources: stats.foundSources,
     changed,
     recipes: Object.fromEntries(profs.map((p) => [p.name, p.items.length])),
   }, null, 2) + "\n");
-  console.log(`Wrote ${OUT}: ${profs.reduce((n, p) => n + p.items.length, 0)} recipes (${changed ? "changed" : "no changes"}), ${allNew.size} new, ${stats.requests} requests to Wowhead.`);
+  console.log(`Wrote ${OUT}: ${profs.reduce((n, p) => n + p.items.length, 0)} recipes (${changed ? "changed" : "no changes"}), ${allNew.size} new, ${stats.foundSources.length} sources found, ${stats.requests} requests to Wowhead.`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
