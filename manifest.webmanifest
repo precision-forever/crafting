@@ -1,0 +1,19 @@
+{
+  "name": "Precision Crafting",
+  "short_name": "Crafting",
+  "description": "Who in Precision can craft what, plus a planner for mats and mail.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1b1c1f",
+  "theme_color": "#1b1c1f",
+  "icons": [
+    { "src": "img/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "img/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "Planner", "url": "./?p=planner" },
+    { "name": "Crafters", "url": "./?p=crafters" }
+  ]
+}
