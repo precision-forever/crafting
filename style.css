@@ -88,6 +88,7 @@ a.item:hover { text-decoration: underline; text-underline-offset: 3px; }
 .search { position: relative; width: min(720px, 100%); }
 .search > .i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--ash); }
 .search input, .field {
+  line-height: 22px;
   width: 100%; padding: 11px 44px 11px 42px; border: 1px solid var(--rule); border-radius: 6px;
   background: var(--well); outline: none; transition: border-color .15s;
 }
@@ -170,9 +171,9 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
 
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }
 .head-text { min-width: 0; flex: 1 1 300px; }
-h1 { font-size: 28px; font-weight: 700; font-stretch: 115%; line-height: 1.15; letter-spacing: -.01em; text-wrap: balance; }
+h1 { font-size: 28px; font-weight: 700; font-stretch: 115%; line-height: 32px; letter-spacing: -.01em; text-wrap: balance; }
 .crumb { margin-bottom: 6px; }
-.stats { margin-top: 4px; color: var(--ash); font-size: 15px; min-height: 20px; }
+.stats { margin-top: 4px; color: var(--ash); font-size: 15px; line-height: 22px; min-height: 20px; }
 .stats:empty { display: none; }
 .head-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .note { color: var(--chalk); }
@@ -287,7 +288,7 @@ body[data-view=featured] .row:not(:hover) .star.on:not(:focus-visible) { opacity
 .t-q { color: #ffd100; } .t-q0 { color: var(--q0); } .t-q2 { color: var(--q2); } .t-q3 { color: var(--q3); } .t-q4 { color: var(--q4); } .t-q5 { color: var(--q5); }
 .ghost-line { height: 12px; margin: 6px 0; border-radius: 3px; background: var(--plate); }
 .ghost-line:nth-child(2) { width: 70%; } .ghost-line:nth-child(3) { width: 45%; }
-.mats li { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 8px; padding: 2px 0; }
+.mats li { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 8px; padding: 2px 0; line-height: 23px; }
 .mats .n { width: var(--wide, var(--own)); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .mats .item { font-weight: 500; }
 .names { display: flex; flex-wrap: wrap; gap: 0 14px; }
@@ -363,7 +364,11 @@ body[data-view=featured] .row:not(:hover) .star.on:not(:focus-visible) { opacity
 .qty::-webkit-inner-spin-button { display: none; }
 .stepper:focus-within { border-color: var(--brass); }
 .plan-mats { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 16px; padding-left: 42px; font-size: 15px; font-stretch: 92%; }
-.mat { display: inline-flex; align-items: center; gap: 6px; }
+.mat { display: inline-flex; align-items: center; gap: 6px; line-height: 21px; }
+/* odd heights, like the digits, so both can sit exactly on the same middle */
+.mat .ico { width: 19px; height: 19px; }
+.mats .ico { width: 23px; height: 23px; }
+.mat .ico, .mats .ico { transform: translateY(-1px); } /* the font sets digits a little high in their line */
 .mat b { font-variant-numeric: tabular-nums; }
 .mat .item { font-weight: 500; }
 .plan-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
@@ -373,13 +378,13 @@ body[data-view=featured] .row:not(:hover) .star.on:not(:focus-visible) { opacity
 .panel:first-child { padding: 26px 28px 0 12px; }
 .panel + .panel { padding: 26px 12px 0 28px; border-left: 1px solid #3f485c; }
 .panel header { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin-bottom: 8px; }
-.panel h2 { font-size: 18px; font-weight: 600; font-stretch: 115%; }
+.panel h2 { line-height: 26px; font-size: 18px; font-weight: 600; font-stretch: 115%; }
 .part + .part { margin-top: 26px; }
 .part-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 6px; }
-.part h3 { font-size: 15px; font-weight: 600; }
+.part h3 { line-height: 22px; font-size: 15px; font-weight: 600; }
 .part h3.none { color: var(--ash); }
 .btns { display: flex; flex-wrap: wrap; gap: 6px; }
-.for { margin-bottom: 6px; color: var(--ash); font-size: 13px; }
+.for { line-height: 19px; margin-bottom: 6px; color: var(--ash); font-size: 13px; }
 .panel .mats { font-size: 15px; font-stretch: 92%; }
 .notice { margin-bottom: 14px; padding: 11px 14px; border: 1px solid var(--brass-dim); border-radius: 6px; background: var(--plate); }
 .shared { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
