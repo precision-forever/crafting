@@ -1056,7 +1056,9 @@ const matNorm = (id) => { if (!matNames.has(id)) matNames.set(id, norm(matName(i
 const matQuality = (id) => mats?.items?.[id]?.[1] ?? 1;
 const isVendor = (id) => mats?.items?.[id]?.[3] === 1; // only sold by vendors (thread, dyes, vials, flux…)
 const matLink = (id) => el("a", { class: `item q${matQuality(id)}`, href: `${WOWHEAD}/item=${id}`, target: "_blank", rel: "noopener" }, matName(id));
-const matList = (list) => el("ul", { class: "mats" }, list.map(([id, n]) =>
+// Every amount in a list is as wide as the longest one, so icons and names line up
+const widest = (list) => Math.max(2, ...list.map(([, n]) => n.toLocaleString().length));
+const matList = (list) => el("ul", { class: "mats", style: `--own:${widest(list)}ch` }, list.map(([id, n]) =>
   el("li", {}, el("span", { class: "n" }, n.toLocaleString()), itemIcon(`i${id}`, { quality: matQuality(id), glyph: "p-engineering", cls: "ico-s" }), matLink(id))));
 
 // Tells Wowhead's script about new links, so hovering them shows the in-game tooltip
@@ -1276,6 +1278,8 @@ function renderPlanner() {
     if (!lines.length) return;
     const { shop, mail, lost } = totals();
     const sorted = sortMats(shop);
+    // one width for the whole page, so the lists line up with each other too
+    view.style.setProperty("--wide", `${widest([...shop, ...lost.mats])}ch`);
     // Split into what vendors sell for gold and what comes from the Auction House
     const parts = [["Auction House", "Precision AH", sorted.filter(([id]) => !isVendor(id))], ["Vendor", "Precision Vendor", sorted.filter(([id]) => isVendor(id))]].filter((p) => p[2].length);
     const itemsOf = (box) => box.items.map(([n, q]) => `${q.toLocaleString()}× ${n}`).join(", ");
@@ -1574,6 +1578,7 @@ function render() {
   document.body.classList.toggle("searching", isList() && !!state.query.trim());
   renderSide(); renderPhoneNav(); renderHead(); renderTools(); renderFilters(); renderChips();
   $("#search-clear").hidden = !state.query;
+  $("#view").style.removeProperty("--wide");
   if (state.view === "planner") renderPlanner();
   else if (state.view === "crafters") renderCrafters();
   else renderList();

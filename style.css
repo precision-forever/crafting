@@ -287,8 +287,8 @@ body[data-view=featured] .row:not(:hover) .star.on:not(:focus-visible) { opacity
 .t-q { color: #ffd100; } .t-q0 { color: var(--q0); } .t-q2 { color: var(--q2); } .t-q3 { color: var(--q3); } .t-q4 { color: var(--q4); } .t-q5 { color: var(--q5); }
 .ghost-line { height: 12px; margin: 6px 0; border-radius: 3px; background: var(--plate); }
 .ghost-line:nth-child(2) { width: 70%; } .ghost-line:nth-child(3) { width: 45%; }
-.mats li { display: grid; grid-template-columns: minmax(26px, auto) auto 1fr; align-items: center; gap: 8px; padding: 2px 0; }
-.mats .n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.mats li { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 8px; padding: 2px 0; }
+.mats .n { width: var(--wide, var(--own)); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .mats .item { font-weight: 500; }
 .names { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .names li { display: inline-flex; align-items: center; }
