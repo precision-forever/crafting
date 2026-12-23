@@ -847,21 +847,10 @@ function details(it) {
       names.length ? el("ul", { class: "names" }, names.map((n) => el("li", {}, chip(n), el("button", { type: "button", class: "icon-btn", title: `Copy ${n}`, "aria-label": `Copy ${n}`, onclick: (e) => copy(n, e.currentTarget) }, icon("copy")))))
         : !app.loaded && !app.failed ? el("div", { class: "names" }, el("span", { class: "chip-ghost" }), el("span", { class: "chip-ghost" })) : null),
     stats, matBox,
-    el("div", { class: "d-actions" },
-      copyBtn("Copy for Discord", () => discordText(it), {}, "chat"),
-      copyBtn("Copy link", () => itemUrl(it.row), {}, "link"),
-      TOUCH.matches ? el("button", { type: "button", class: "btn btn-sm", onclick: () => toggleFeatured(it) }, icon("star"), `${app.featured.has(it.k) ? "Remove from" : "Add to"} ${FR} (officers)`) : null,
-      el("a", { class: "btn btn-sm", href: wowheadUrl(it.k), target: "_blank", rel: "noopener", "data-disable-wowhead-tooltip": "true" }, icon("out"), "Open on Wowhead")));
+    TOUCH.matches ? el("div", { class: "d-actions" },
+      el("button", { type: "button", class: "btn btn-sm", onclick: () => toggleFeatured(it) }, icon("star"), `${app.featured.has(it.k) ? "Remove from" : "Add to"} ${FR} (officers)`)) : null);
 }
 const siteUrl = () => location.href.split(/[?#]/)[0];
-const itemUrl = (k) => `${siteUrl()}?item=${k}`;
-function discordText(it) {
-  const need = mats?.mats?.[it.k], makes = mats?.yield?.[it.k] || 1;
-  return [`**${it.name}** (${it.prof.name}${it.skill ? ` ${it.skill}` : ""})`,
-    `Crafters: ${it.crafters.length ? it.crafters.join(", ") : "nobody yet"}`,
-    need ? `Mats${makes > 1 ? ` (makes ${makes})` : ""}: ${need.map(([id, n]) => `${n}x ${matName(id)}`).join(", ")}` : null,
-    `<${itemUrl(it.row)}>`].filter(Boolean).join("\n");
-}
 
 function renderStats(shown, found) {
   const s = $("#stats");
