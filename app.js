@@ -109,6 +109,8 @@ const app = {
   open: true,           // the selected profession's group menu is open
   before: null,         // where the search started, to go back to when it's cleared
   filtersOpen: false,
+  coverage: null,       // "What the guild can craft" opened or closed by hand
+  hold: null,           // keeps the page where it should be while names are still arriving
   peopleProf: null, peopleSort: "name",
   shared: null,         // a plan opened from someone's link
 };
@@ -197,51 +199,79 @@ const copyBtn = (label, text, attrs = {}, ic = "copy") =>
 /* ---------- Wowhead icons and tooltips ---------- */
 // Icons are looked up once per item and remembered, so lists draw at full size right away.
 const icons = store.get(STORE.icons, {});
-const tips = new Map();        // key -> promise of Wowhead's tooltip data
-const queue = [];
-let running = 0, iconsTimer;
+const tips = new Map();        // key -> { k, promise, resolve, want, asked } for Wowhead's tooltip data
+let queue = [], running = 0, misses = 0, pausedUntil = 0, iconsTimer;
 
-function fetchTip(k) {
-  if (!tips.has(k)) {
-    tips.set(k, new Promise((resolve) => { queue.push([k, resolve]); pump(); }));
+function lookUp(k, urgent) {
+  let job = tips.get(k);
+  if (!job) {
+    job = { k, want: 0, asked: false };
+    job.promise = new Promise((r) => { job.resolve = r; });
+    tips.set(k, job);
+    if (!urgent) queue.push(job);
   }
-  return tips.get(k);
+  job.want++;
+  if (urgent && !job.asked) { queue = queue.filter((j) => j !== job); ask(job); } // someone opened this one: don't make them wait
+  pump();
+  return job.promise;
 }
+function letGo(k) { // the row left the screen before its turn came
+  const job = tips.get(k);
+  if (!job || job.asked || --job.want > 0) return;
+  queue = queue.filter((j) => j !== job);
+  giveUp(job);
+}
+function giveUp(job) { tips.delete(job.k); job.resolve(null); }
 function pump() {
-  while (running < 6 && queue.length) {
-    const [k, resolve] = queue.shift();
-    running++;
-    fetch(`${NETHER}/${k[0] === "s" ? "spell" : "item"}/${k.slice(1)}`)
-      .then((r) => (r.ok ? r.json() : null)).catch(() => null)
-      .then((t) => {
-        running--;
-        if (!t) tips.delete(k);
-        else if (t.icon) {
+  if (Date.now() < pausedUntil) { queue.splice(0).forEach(giveUp); return; }
+  while (running < 4 && queue.length) ask(queue.shift());
+}
+function ask(job) {
+  const k = job.k;
+  job.asked = true;
+  running++;
+  fetch(`${NETHER}/${k[0] === "s" ? "spell" : "item"}/${k.slice(1)}`)
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then((t) => {
+      running--;
+      misses = t ? 0 : misses + 1;
+      if (misses >= 3) { pausedUntil = Date.now() + 5 * 60000; misses = 0; } // Wowhead is busy or turning us away: leave it alone for 5 minutes
+      if (!t) giveUp(job);
+      else {
+        if (t.icon) {
           icons[k] = t.icon;
           clearTimeout(iconsTimer);
           iconsTimer = setTimeout(() => store.set(STORE.icons, icons), 1500);
         }
-        resolve(t);
-        pump();
-      });
-  }
+        job.resolve(t);
+      }
+      pump();
+    });
 }
 
+// Icons are only looked up for rows that stay on screen for a moment
 const iconSeen = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
-  for (const e of entries) if (e.isIntersecting) { iconSeen.unobserve(e.target); fillIcon(e.target); }
-}, { rootMargin: "300px" }) : null;
+  for (const { target: box, isIntersecting } of entries) {
+    clearTimeout(box._wait);
+    if (isIntersecting) box._wait = setTimeout(() => { box._asked = true; fillIcon(box); }, 200);
+    else if (box._asked) { box._asked = false; letGo(box.dataset.icon); }
+  }
+}, { rootMargin: "120px" }) : null;
 
+const knownIcon = (k) => icons[k] || mats?.icons?.[k] || (k[0] === "i" && mats?.items?.[k.slice(1)]?.[2]);
 function setIcon(box, name) {
   const img = el("img", { src: ICON_URL(name), alt: "", decoding: "async", onerror: () => img.remove() });
   box.append(img);
 }
 function fillIcon(box) {
-  fetchTip(box.dataset.icon).then((t) => { if (t?.icon && !box.querySelector("img")) setIcon(box, t.icon); });
+  const done = (name) => { if (!name) return; iconSeen?.unobserve(box); if (!box.querySelector("img")) setIcon(box, name); };
+  const known = knownIcon(box.dataset.icon);
+  if (known) done(known); else lookUp(box.dataset.icon).then((t) => done(t?.icon));
 }
 // A framed icon. The profession's glyph shows until (or if never) the game icon arrives.
 function itemIcon(k, { quality = 1, glyph = "all", cls = "" } = {}) {
   const box = el("span", { class: `ico q-frame${quality} ${cls}`.trim(), "data-icon": k, "aria-hidden": "true" }, icon(glyph));
-  const known = icons[k] || (k[0] === "i" && mats?.items?.[k.slice(1)]?.[2]);
+  const known = knownIcon(k);
   if (known) setIcon(box, known);
   else if (iconSeen) iconSeen.observe(box);
   else fillIcon(box);
@@ -292,7 +322,7 @@ function packGuild() {
   const names = [], at = new Map(), items = new Map();
   for (const r of app.rows) {
     if (!at.has(r.character)) { at.set(r.character, names.length); names.push(r.character); }
-    const k = `${keyOf(r.type, r.id)}|${r.profession}`;
+    const k = `${keyOf(r.type, r.id)}|${r.profession}|${r.name}`;
     if (!items.has(k)) items.set(k, [keyOf(r.type, r.id), r.profession, r.name, []]);
     items.get(k)[3].push(at.get(r.character));
   }
@@ -316,8 +346,8 @@ async function loadGuild() {
     if (!data.ok) throw new Error(data.error);
   } catch {
     app.failed = true;
-    app.loaded = app.loaded || false;
     render();
+    $("#last-sync").parentElement.className = "unknown"; // can't tell how fresh the names are
     return;
   }
   const before = app.loaded ? JSON.stringify(packGuild()) : "";
@@ -468,18 +498,21 @@ function parseQuery(raw) {
   const text = SLANG[typed] || typed.split(" ").map((w) => SLANG[w] || w).join(" ");
   return { text, words: text.split(" ").filter(Boolean) };
 }
+// "potions" also finds "potion"
+const one = (w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w);
+const has = (text, w) => text.includes(w) || text.includes(one(w));
 // null, or how well an item matches: name first, then crafters, then where it comes from, then its mats
 function match(it, q) {
   const names = new Set(it.crafters.filter((_, i) => it._crafters[i].includes(q.text)));
   let score = 0, uses = null;
-  if (q.words.every((w) => it._name.includes(w))) score = 100 + (it._name.startsWith(q.text) ? 30 : 0) + (it._name.includes(q.text) ? 10 : 0);
+  if (q.words.every((w) => has(it._name, w))) score = 100 + (it._name.startsWith(q.text) ? 30 : 0) + (has(it._name, q.text) ? 10 : 0);
   else if (it.k.slice(1) === q.text) score = 100;
   else if (names.size) score = 60;
-  else if (q.words.every((w) => it._meta.includes(w) || it._name.includes(w))) score = 40;
+  else if (q.words.every((w) => has(it._meta, w) || has(it._name, w))) score = 40;
   else {
-    uses = q.text.length > 2 ? (mats?.mats?.[it.k] || []).filter(([id]) => matNorm(id).includes(q.text)) : [];
+    uses = q.text.length > 2 ? (mats?.mats?.[it.k] || []).filter(([id]) => has(matNorm(id), q.text)) : [];
     if (uses.length) score = 30;
-    else if (q.words.length > 1 && q.words.every((w) => it._name.includes(w) || it._meta.includes(w) || it._crafters.some((c) => c.includes(w)))) score = 20;
+    else if (q.words.length > 1 && q.words.every((w) => has(it._name, w) || has(it._meta, w) || it._crafters.some((c) => c.includes(w)))) score = 20;
   }
   return score ? { score, names, uses: uses?.length ? uses : null } : null;
 }
@@ -520,7 +553,7 @@ function closest(q, n = 5) {
 
 function highlighted(name, q) {
   if (!q?.words.length) return [name];
-  const parts = q.words.filter((w) => w.length > 1).map((w) => [...w].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("['’]?"));
+  const parts = q.words.filter((w) => w.length > 1).map((w) => [...one(w)].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("['’]?") + (one(w) === w ? "" : "s?"));
   if (!parts.length) return [name];
   return name.split(new RegExp(`(${parts.join("|")})`, "gi")).map((s, i) => (i % 2 ? el("mark", {}, s) : s));
 }
@@ -530,7 +563,7 @@ const isProf = (v = state.view) => app.profs.some((p) => p.id === v);
 const isList = () => state.view !== "planner" && state.view !== "crafters";
 const visible = (items) => (state.hideBop ? items.filter((it) => !it.bop) : items);
 const narrowed = () => state.skill[0] > 0 || state.skill[1] < MAX_SKILL;
-const filterCount = () => state.rarity.size + state.source.size + (state.missing ? 1 : 0);
+const filterCount = () => state.rarity.size + state.source.size + (state.missing ? 1 : 0) + (narrowed() ? 1 : 0);
 
 // Everything that passes the view, search and filters, before the skill ruler narrows it
 function collect() {
@@ -686,15 +719,17 @@ function crafterChips(it, m) {
   if (!names.length) return el("span", { class: "nobody" }, state.view === "crafter" ? "Nobody else" : "Nobody yet");
   if (m?.names.size) names = [...names].sort((a, b) => m.names.has(b) - m.names.has(a));
   const box = el("div", { class: "chiplist" });
+  const inTurn = m?.names.size ? names : takeTurns(names, it.k);
   box.fill = (room) => {
-    const fits = howManyFit(names, room);
-    box.replaceChildren(...names.slice(0, fits).map((n) => chip(n, m?.names.has(n))),
+    const fits = howManyFit(inTurn, room), show = inTurn.slice(0, fits);
+    if (!m?.names.size) show.sort((a, b) => a.localeCompare(b));
+    box.replaceChildren(...show.map((n) => chip(n, m?.names.has(n))),
       ...(fits < names.length ? [el("button", { type: "button", class: "chip chip-more", title: "Show everyone", onclick: () => toggleRow(it.row) }, `+${names.length - fits}`)] : []));
   };
   return box;
 }
 
-// Names stay on one line: as many as the column has room for, then "+N"
+// Names take up to two lines: as many as fit, then "+N"
 const nameWidths = new Map();
 function measureNames() {
   const box = el("div", { class: "chiplist measure", "aria-hidden": "true" }, [...app.people.keys()].map((n) => chip(n)), chip("+88"));
@@ -705,19 +740,32 @@ function measureNames() {
 }
 function howManyFit(names, room) {
   if (!nameWidths.size) measureNames();
-  const gap = 4, more = nameWidths.get("+88") + gap;
-  let used = 0, n = 0;
-  for (; n < names.length; n++) {
-    used += (nameWidths.get(names[n]) || names[n].length * 8 + 16) + (n ? gap : 0);
-    if (used + (n < names.length - 1 ? more : 0) > room) break;
-  }
-  return Math.max(1, n);
+  const gap = 4, more = nameWidths.get("+88"), widths = names.map((n) => Math.min(room, nameWidths.get(n) || n.length * 8 + 16));
+  const fits = (n, ...extra) => {
+    let line = 1, x = 0;
+    for (const w of [...widths.slice(0, n), ...extra]) {
+      if (x && x + gap + w > room) { line++; x = 0; }
+      x += (x ? gap : 0) + w;
+    }
+    return line <= 2;
+  };
+  if (fits(names.length)) return names.length;
+  let n = names.length - 1;
+  while (n > 1 && !fits(n, more)) n--;
+  return n;
+}
+// When not everyone fits, a different few show each day, so the same people don't get every whisper
+function takeTurns(names, k) {
+  let h = Math.floor(Date.now() / 864e5);
+  for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const at = h % names.length;
+  return [...names.slice(at), ...names.slice(0, at)];
 }
 function fitChips() {
-  const boxes = document.querySelectorAll("#view .chiplist"), first = $("#view .row:not(.row-head) .c-crafters");
-  if (!first) return;
-  const css = getComputedStyle(first), room = first.clientWidth - parseFloat(css.paddingLeft);
-  for (const b of boxes) if (b.fill && b.room !== room) { b.fill(room); b.room = room; }
+  const cell = [...document.querySelectorAll("#view .row[data-row] .c-crafters")].find((c) => c.clientWidth);
+  if (!cell) return;
+  const room = cell.clientWidth - parseFloat(getComputedStyle(cell).paddingLeft);
+  for (const b of document.querySelectorAll("#view .chiplist")) if (b.fill && b.room !== room) { b.fill(room); b.room = room; }
 }
 
 function row(it, m, q) {
@@ -743,7 +791,10 @@ function toggleRow(k) {
     const old = $(`.row[data-row="${was}"]`);
     old?.classList.remove("open");
     old?.querySelector(".expand")?.setAttribute("aria-expanded", "false");
+    const inside = $(".details")?.contains(document.activeElement);
     $(".details")?.remove();
+    if (inside && was === k) old?.querySelector(".expand")?.focus({ preventScroll: true });
+    fitChips();
   }
   state.item = was === k ? null : k;
   if (state.item) {
@@ -765,7 +816,7 @@ const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // The open row: what it does, what it takes, and who can make it
 function details(it) {
   const stats = el("div", { class: "d-stats" }, el("p", { class: "ghost-line" }), el("p", { class: "ghost-line" }), el("p", { class: "ghost-line" }));
-  fetchTip(it.k).then((t) => {
+  lookUp(it.k, true).then((t) => {
     const lines = t?.tooltip ? tooltipLines(t.tooltip) : [];
     stats.replaceChildren(...(lines.length ? lines.map((l) => el("p", { class: l.cls ? `t-${l.cls}` : "" }, l.text, l.right ? el("span", { class: "right" }, l.right) : null))
       : [el("p", { class: "muted" }, "Item stats couldn't be loaded from Wowhead.")]));
@@ -784,15 +835,15 @@ function details(it) {
 
   const names = it.crafters;
   return el("section", { class: "details", "aria-label": `${it.name} details` },
-    stats, matBox,
     el("div", { class: "d-crafters" },
-      el("h3", {}, !app.loaded ? "Crafters" : names.length ? plural(names.length, "crafter") : "Nobody in the guild can craft this yet"),
+      el("h3", {}, !app.loaded ? (app.failed ? "Crafter names couldn't be loaded" : "Loading crafters…") : names.length ? plural(names.length, "crafter") : "Nobody in the guild can craft this yet"),
       names.length ? el("ul", { class: "names" }, names.map((n) => el("li", {}, chip(n), el("button", { type: "button", class: "icon-btn", title: `Copy ${n}`, "aria-label": `Copy ${n}`, onclick: (e) => copy(n, e.currentTarget) }, icon("copy")))))
-        : null),
+        : !app.loaded && !app.failed ? el("div", { class: "names" }, el("span", { class: "chip-ghost" }), el("span", { class: "chip-ghost" })) : null),
+    stats, matBox,
     el("div", { class: "d-actions" },
       copyBtn("Copy for Discord", () => discordText(it), {}, "chat"),
       copyBtn("Copy link", () => itemUrl(it.row), {}, "link"),
-      TOUCH.matches ? el("button", { type: "button", class: "btn btn-sm", onclick: () => toggleFeatured(it) }, icon("star"), app.featured.has(it.k) ? `Remove from ${FR}` : `Add to ${FR}`) : null,
+      TOUCH.matches ? el("button", { type: "button", class: "btn btn-sm", onclick: () => toggleFeatured(it) }, icon("star"), `${app.featured.has(it.k) ? "Remove from" : "Add to"} ${FR} (officers)`) : null,
       el("a", { class: "btn btn-sm", href: wowheadUrl(it.k), target: "_blank", rel: "noopener", "data-disable-wowhead-tooltip": "true" }, icon("out"), "Open on Wowhead")));
 }
 const siteUrl = () => location.href.split(/[?#]/)[0];
@@ -810,12 +861,12 @@ function renderStats(shown, found) {
   const known = shown.filter((h) => h.it.crafters.length).length;
   const bits = [];
   if (state.view === "crafter") {
-    const p = app.people.get(state.who);
-    if (p) bits.push(listOf(app.profs.filter((x) => p.profs.has(x.id)).map((x) => `${x.name} (${p.profs.get(x.id)})`)));
+    const p = app.people.get(state.who), of = [...new Set(shown.map((h) => h.it.prof.name))];
+    if (p) bits.push(`${plural(shown.length, "recipe")}${state.only ? " only they know" : ""}${of.length ? ` in ${listOf(of)}` : ""}`);
   } else if (found.q) bits.push(`${plural(shown.length, "match", "matches")} for “${state.query.trim()}”`);
   else if (state.view !== "featured" || shown.length) bits.push(`${plural(shown.length, "recipe")}${app.loaded && !state.missing && state.view !== "featured" ? `, the guild can craft ${known.toLocaleString()}` : ""}`);
   if (found.bop) bits.push(`${found.bop} BoP hidden`);
-  s.replaceChildren(bits.join(". ") + (bits.length ? "." : ""), status());
+  s.replaceChildren(bits.join(". ") + (bits.length ? ". " : ""), status());
 }
 // Says so when names are still on their way, or couldn't be loaded
 function status() {
@@ -837,7 +888,7 @@ function makeRuler() {
       e.target.value = state.skill[i];
       app.limit = PAGE; state.item = null;
       cancelAnimationFrame(ruler.raf);
-      ruler.raf = requestAnimationFrame(() => { renderList(); renderChips(); });
+      ruler.raf = requestAnimationFrame(() => { renderList(); renderTools(); $("#f-clear").hidden = !filterCount(); });
     },
     onchange: () => writeUrl(true) });
   const lo = input(0, "Lowest skill"), hi = input(1, "Highest skill");
@@ -847,10 +898,7 @@ function makeRuler() {
   new ResizeObserver(() => drawRuler()).observe($("#ruler"));
 }
 function renderRuler(hits) {
-  const box = $("#ruler");
-  const show = (isProf() || state.view === "crafter" || state.view === "all") && hits.length > 11;
-  box.hidden = !show && !narrowed();
-  if (box.hidden) return;
+  if ($("#filters").hidden) return;
   if (!ruler) makeRuler();
   ruler.hits = hits;
   ruler.lo.value = state.skill[0]; ruler.hi.value = state.skill[1];
@@ -866,7 +914,7 @@ function drawRuler() {
   c.scale(dpr, dpr);
   const css = getComputedStyle(document.documentElement);
   const color = (n) => css.getPropertyValue(n).trim();
-  const pad = 14, base = h - 22, X = (s) => pad + (s / MAX_SKILL) * (w - pad * 2);
+  const pad = 20, base = h - 22, X = (s) => pad + (s / MAX_SKILL) * (w - pad * 2);
   // recipes: one bar per 5 skill, stacked by rarity
   const bins = Array.from({ length: MAX_SKILL / 5 + 1 }, () => ({}));
   for (const { it } of hits) { const b = bins[Math.round(it.skill / 5)]; b[it.quality] = (b[it.quality] || 0) + 1; }
@@ -915,9 +963,15 @@ function drawRuler() {
 /* ---------- Crafters ---------- */
 function openCrafter(name) { go({ view: "crafter", who: name, group: null, only: false, query: "", skill: [0, MAX_SKILL], item: null }); }
 
-function badges(p) {
-  return el("span", { class: "badges" }, app.profs.filter((x) => p.profs.has(x.id)).map((x) =>
-    el("span", { class: "badge", title: `${x.name}: ${plural(p.profs.get(x.id), "recipe")}` }, profIcon(x, "ico-s"), el("span", { class: "badge-n" }, SHORT[x.id] || x.name), el("b", {}, p.profs.get(x.id)))));
+// How many recipes someone has per profession, leaving out BoP while it's hidden, like the lists do
+function tally(p) {
+  const n = new Map();
+  for (const it of visible(p.items)) n.set(it.prof.id, (n.get(it.prof.id) || 0) + 1);
+  return n;
+}
+function badges(p, n = tally(p)) {
+  return el("span", { class: "badges" }, app.profs.filter((x) => n.has(x.id)).map((x) =>
+    el("span", { class: "badge", title: `${x.name}: ${plural(n.get(x.id), "recipe")}` }, profIcon(x, "ico-s"), el("span", { class: "badge-n" }, SHORT[x.id] || x.name), el("b", {}, n.get(x.id)))));
 }
 
 function peopleHits(people) {
@@ -935,14 +989,16 @@ function renderCrafters() {
   }
   const everyone = [...app.people.values()];
   const by = { name: (a, b) => a.name.localeCompare(b.name), recipes: (a, b) => count(b) - count(a) || a.name.localeCompare(b.name), only: (a, b) => b.only - a.only || a.name.localeCompare(b.name) };
-  const count = (p) => (app.peopleProf ? p.profs.get(app.peopleProf) || 0 : p.items.length);
+  const totals = new Map(everyone.map((p) => [p, tally(p)]));
+  const count = (p) => (app.peopleProf ? totals.get(p).get(app.peopleProf) || 0 : [...totals.get(p).values()].reduce((a, n) => a + n, 0));
   const list = everyone.filter((p) => !app.peopleProf || p.profs.has(app.peopleProf)).sort(by[app.peopleSort]);
   const prof = app.profs.find((p) => p.id === app.peopleProf);
-  $("#stats").replaceChildren(prof ? `${plural(list.length, "crafter")} with ${prof.name}.` : `${plural(everyone.length, "crafter")} at level 60.`, status());
+  $("#stats").replaceChildren(prof ? `${plural(list.length, "crafter")} with ${prof.name}. ` : `${plural(everyone.length, "crafter")} at level 60. `, status());
 
   const fresh = news();
+  const learned = (fresh?.learned || []).map((n) => ({ ...n, items: n.keys.map((k) => app.index.get(k)).filter(Boolean).sort((a, b) => b.quality - a.quality || b.skill - a.skill) })).filter((n) => n.items.length);
   const phone = PHONE.matches;
-  const coverage = el("details", { class: "coverage", open: phone ? null : true }, el("summary", {}, "What the guild can craft"),
+  const coverage = el("details", { class: "coverage", open: (app.coverage ?? !phone) ? true : null, ontoggle: (e) => { app.coverage = e.target.open; } }, el("summary", {}, "What the guild can craft"),
     el("div", { class: "well" }, app.profs.map((p) => {
       const all = visible(p.items), known = all.filter((it) => it.crafters.length).length, who = everyone.filter((x) => x.profs.has(p.id)).length;
       return el("div", { class: "cov-row" }, profIcon(p, "ico-s"),
@@ -952,19 +1008,18 @@ function renderCrafters() {
         el("span", { class: "cov-n" }, el("b", {}, known), ` of ${all.length}`),
         el("button", { type: "button", class: "text-btn", onclick: () => go({ view: p.id, group: null, missing: true, sort: "rarity", query: "", rarity: new Set(), source: new Set(), skill: [0, MAX_SKILL] }) }, all.length - known ? `${all.length - known} missing` : ""));
     })));
-  const newBox = fresh ? el("section", { class: "news" },
+  const newBox = learned.length ? el("section", { class: "news" },
     el("div", { class: "news-head" }, el("h2", {}, `New since ${shortDate(fresh.since)}`), el("button", { type: "button", class: "icon-btn", "aria-label": "Hide this", title: "Hide this", onclick: () => { store.remove(STORE.news); render(); } }, icon("x"))),
-    el("ul", {}, fresh.learned.slice(0, 8).map((n) => {
-      const items = n.keys.map((k) => app.index.get(k)).filter(Boolean).sort((a, b) => b.quality - a.quality || b.skill - a.skill);
+    el("ul", {}, learned.slice(0, 8).map(({ items, ...n }) => {
       return el("li", {}, el("button", { type: "button", class: "text-btn strong", onclick: () => openCrafter(n.name) }, n.name),
         n.joined ? ` is new on the list, with ${plural(items.length, "recipe")}` : [" learned ", items.slice(0, 3).map((it, i) => [i ? ", " : "", el("a", { class: `item q${it.quality}`, href: wowheadUrl(it.k), target: "_blank", rel: "noopener" }, it.name)]), items.length > 3 ? ` and ${items.length - 3} more` : ""]);
     })),
-    fresh.learned.length > 8 ? el("p", { class: "muted" }, `and ${plural(fresh.learned.length - 8, "more crafter")}.`) : null) : null;
+    learned.length > 8 ? el("p", { class: "muted" }, `and ${plural(learned.length - 8, "more crafter")}.`) : null) : null;
 
   view.replaceChildren(...[newBox, coverage,
-    el("div", { class: "well people" }, list.map((p) => el("div", { class: "person" },
+    el("div", { class: "well people" }, list.map((p) => el("div", { class: "person", "data-who": p.name },
       el("button", { type: "button", class: "person-name", onclick: () => openCrafter(p.name) }, p.name),
-      badges(p),
+      badges(p, totals.get(p)),
       p.only ? el("button", { type: "button", class: "text-btn only", title: `Recipes nobody else in the guild has`, onclick: () => go({ view: "crafter", who: p.name, only: true, group: null, query: "", skill: [0, MAX_SKILL], item: null }) }, `only crafter of ${p.only}`) : null)))].filter(Boolean));
   tooltips();
 }
@@ -1001,8 +1056,21 @@ function tooltips() {
 /* ---------- Planner ---------- */
 // A plan is [{ k: "i13444", q: 4, c: "Crafter Name", picked: true }]
 let plan = [];
-const loadPlan = () => { const p = store.get(STORE.plan, []); plan = Array.isArray(p) ? p.filter((x) => x && x.k && x.q > 0) : []; };
-const savePlan = () => store.set(STORE.plan, plan);
+// Reads the saved plan. Says whether it differs from what's here (if not, the lines on screen stay the same objects)
+function loadPlan() {
+  const p = store.get(STORE.plan, null), saved = Array.isArray(p) ? p.filter((x) => x && x.k && x.q > 0) : plan;
+  if (JSON.stringify(saved) === JSON.stringify(plan)) return false;
+  plan = saved;
+  return true;
+}
+const savePlan = () => { hideToast(); store.set(STORE.plan, plan); }; // an Undo from before this change would take it back too
+// The plan may have changed in another tab
+function syncPlan() {
+  if (!loadPlan()) return;
+  hideToast();
+  render();
+}
+const planned = () => plan.filter((l) => app.index.has(l.k)).length;
 
 // How many one craft makes (most recipes make 1; ammo, armor kits and some parts make several)
 const makesOf = (k) => mats?.yield?.[k] || 1;
@@ -1021,6 +1089,7 @@ function putInPlan(it, amount) {
 }
 // Runs a change to the plan, saves it, and offers to undo it
 function changePlan(fn, msg) {
+  loadPlan();
   const before = structuredClone(plan);
   fn();
   savePlan();
@@ -1057,10 +1126,15 @@ function textToPlan(text) {
 const shareUrl = () => `${siteUrl()}?p=planner#plan=${planToText()}`;
 
 function totals() {
-  const shop = new Map(), mail = new Map();
+  const shop = new Map(), mail = new Map(), lost = { items: [], mats: new Map() };
   for (const line of plan) {
     const it = app.index.get(line.k), m = lineMats(line);
     if (!it || !m) continue;
+    if (app.loaded && !it.crafters.length) { // kept apart, so nobody buys mats for something they can't get made
+      lost.items.push([it.name, line.q]);
+      for (const [id, n] of m.list) lost.mats.set(id, (lost.mats.get(id) || 0) + n);
+      continue;
+    }
     if (!mail.has(line.c || "")) mail.set(line.c || "", { items: [], mats: new Map() });
     const box = mail.get(line.c || "");
     box.items.push([it.name, line.q]);
@@ -1069,7 +1143,7 @@ function totals() {
       box.mats.set(id, (box.mats.get(id) || 0) + n);
     }
   }
-  return { shop, mail };
+  return { shop, mail, lost };
 }
 const sortMats = (map) => [...map].sort((a, b) => matName(a[0]).localeCompare(matName(b[0])));
 
@@ -1084,15 +1158,21 @@ const FORMATS = {
 const mailText = ([who, g]) => `${who ? `Mail ${who}` : "No crafter picked yet"} (for ${g.items.map(([n, q]) => `${q}x ${n}`).join(", ")})\n${sortMats(g.mats).map(([id, n]) => `- ${n}x ${matName(id)}`).join("\n")}`;
 // What to write in the in-game mail. The body holds 500 characters, so a long mats list is left out.
 function letter([who, g]) {
-  const top = `Hi ${who.split(" ")[0]}! Could you craft this for me, please?\n\n${g.items.map(([n, q]) => `${q}x ${n}`).join("\n")}`;
-  const full = `${top}\n\nMats attached:\n${sortMats(g.mats).map(([id, n]) => `${n}x ${matName(id)}`).join("\n")}\n\nThank you!`;
-  return full.length <= 500 ? full : `${top}\n\nMats are attached. Thank you!`.slice(0, 500);
+  const hi = `Hi ${who.split(" ")[0]}! Could you craft this for me, please?\n\n`, bye = "Mats are attached. Thank you!";
+  const items = g.items.map(([n, q]) => `${q}x ${n}`);
+  const full = `${hi}${items.join("\n")}\n\nMats attached:\n${sortMats(g.mats).map(([id, n]) => `${n}x ${matName(id)}`).join("\n")}\n\nThank you!`;
+  if (full.length <= 500) return { text: full, left: 0 };
+  let n = items.length;
+  const short = () => `${hi}${items.slice(0, n).join("\n")}${n < items.length ? `\nand ${items.length - n} more, in my next mail` : ""}\n\n${bye}`;
+  while (n > 1 && short().length > 500) n--;
+  return { text: short(), left: items.length - n };
 }
 
 function renderPlanner() {
   const view = $("#view");
   // keep what's being typed in the add box if the page redraws (e.g. crafters finish loading)
   const typed = $("#plan-search")?.value || "";
+  const was = JSON.stringify(plan);
   if (!mats) loadMats().then(() => { if (state.view === "planner") render(); });
   else {
     // once mats (and so yields) are loaded, keep every amount on a whole number of crafts
@@ -1100,7 +1180,7 @@ function renderPlanner() {
   }
   // fill in the only crafter once names have loaded (the item may have been added before they did)
   if (app.loaded) for (const l of plan) { const c = app.index.get(l.k)?.crafters; if (!l.c && !l.picked && c?.length === 1) { l.c = c[0]; l.picked = true; } }
-  savePlan();
+  if (JSON.stringify(plan) !== was) store.set(STORE.plan, plan);
   $("#stats").replaceChildren(plan.length ? "" : "Add what you need made, pick who makes it, and get a shopping list and a mailing list.", app.loaded ? "" : status());
 
   const lines = plan.map((l) => ({ l, it: app.index.get(l.k) })).filter((x) => x.it);
@@ -1118,6 +1198,8 @@ function renderPlanner() {
       mine.length && rest.length ? [el("optgroup", { label: "Already in this plan" }, opts(mine)), el("optgroup", { label: "Everyone else" }, opts(rest))] : opts(it.crafters));
     who.value = it.crafters.includes(l.c) ? l.c : "";
     who.classList.toggle("todo", app.loaded && it.crafters.length > 0 && !who.value);
+    who.classList.toggle("nobody-can", app.loaded && !it.crafters.length);
+    who.disabled = app.loaded && !it.crafters.length;
 
     const qty = el("input", { id: `qty-${l.k}`, type: "number", class: "qty", min: step, max: "99999", step, value: l.q, inputmode: "numeric",
       "aria-label": `How many ${it.name}`, title: step > 1 ? `Makes ${step} per craft` : null, onfocus: (e) => e.target.select() });
@@ -1129,6 +1211,7 @@ function renderPlanner() {
     // in-between amounts round up to whole crafts once you leave the box
     const settle = () => { l.q = wholeCrafts(l.k, l.q); qty.value = l.q; savePlan(); outputs(); };
     qty.addEventListener("change", settle);
+    qty.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); settle(); if (TOUCH.matches) qty.blur(); else $("#plan-search")?.focus(); } }); // ready for the next item
     qty.addEventListener("blur", () => { qty.value = l.q; });
     const nudge = (d) => { l.q = Math.max(step, Math.min(99999, l.q + d * step)); settle(); };
 
@@ -1142,11 +1225,11 @@ function renderPlanner() {
         el("button", { type: "button", "aria-label": `Fewer ${it.name}`, onclick: () => nudge(-1) }, icon("minus")), qty,
         el("button", { type: "button", "aria-label": `More ${it.name}`, onclick: () => nudge(1) }, icon("plus"))),
       el("button", { type: "button", class: "icon-btn", title: "Remove from plan", "aria-label": `Remove ${it.name}`,
-        onclick: () => changePlan(() => { plan = plan.filter((p) => p !== l); }, `Removed ${it.name}`) }, icon("x")),
+        onclick: () => changePlan(() => { plan = plan.filter((p) => p.k !== l.k); }, `Removed ${it.name}`) }, icon("x")),
       box));
   }
 
-  const need = lines.filter(({ l, it }) => !l.c && it.crafters.length).length;
+  const need = lines.filter(({ l, it }) => !l.c && it.crafters.length).length, lost = app.loaded ? lines.filter(({ it }) => !it.crafters.length).length : 0;
   const shopBody = el("div", {}), mailBody = el("div", {});
   const copyAll = el("button", { type: "button", class: "btn btn-sm" }, icon("copy"), "Copy all");
   view.replaceChildren(...[
@@ -1156,7 +1239,7 @@ function renderPlanner() {
     lines.length ? list : el("div", { class: "empty" }, el("p", {}, "Your plan is empty. Search above, or import your consumables from WoWSims."), el("p", { class: "muted" }, "Your plan is saved in this browser.")),
     lines.length ? el("div", { class: "plan-bar" },
       need > 0 ? el("button", { type: "button", class: "btn", title: "Picks crafters so you mail as few people as possible",
-        onclick: () => changePlan(pickCrafters, () => `Done. ${plural(new Set(plan.map((l) => l.c).filter(Boolean)).size, "person", "people")} to mail.`) }, icon("assign"), `Pick crafters for me (${need})`) : null,
+        onclick: () => changePlan(pickCrafters, () => `Done. ${plural(new Set(plan.map((l) => l.c).filter(Boolean)).size, "person", "people")} to mail.${lost ? ` ${plural(lost, "item has", "items have")} no crafter in the guild.` : ""}`) }, icon("assign"), `Pick crafters for me (${need})`) : null,
       el("span", { class: "spacer" }),
       copyBtn("Share plan", shareUrl, { class: "btn", title: "Copies a link that opens this plan for someone else" }, "share"),
       el("button", { type: "button", class: "btn", onclick: () => changePlan(() => { plan = []; }, "Cleared your plan") }, icon("trash"), "Clear")) : null,
@@ -1174,16 +1257,20 @@ function renderPlanner() {
         m.makes > 1 ? el("span", { class: "muted" }, `${plural(m.crafts, "craft")}, makes ${m.makes} each`) : "");
     }
     if (!lines.length) return;
-    const { shop, mail } = totals();
+    const { shop, mail, lost } = totals();
     const sorted = sortMats(shop);
     // Split into what vendors sell for gold and what comes from the Auction House
     const parts = [["Auction House", "Precision AH", sorted.filter(([id]) => !isVendor(id))], ["Vendor", "Precision Vendor", sorted.filter(([id]) => isVendor(id))]].filter((p) => p[2].length);
+    const itemsOf = (box) => box.items.map(([n, q]) => `${q.toLocaleString()}× ${n}`).join(", ");
+    const apart = lost.items.length ? [el("div", { class: "part" },
+      el("div", { class: "part-head" }, el("h3", { class: "bad" }, "Nobody can craft these yet"), el("div", { class: "btns" }, copyBtn("Copy", () => FORMATS.plain(sortMats(lost.mats))))),
+      el("p", { class: "for" }, `${itemsOf(lost)}. These mats aren't in the lists above.`), matList(sortMats(lost.mats)))] : [];
     shopBody.replaceChildren(...(parts.length ? parts.map(([title, name, rows]) => el("div", { class: "part" },
       el("div", { class: "part-head" }, el("h3", {}, title), el("div", { class: "btns" },
         copyBtn("Copy", () => FORMATS.plain(rows)),
         copyBtn("Auctionator", () => FORMATS.auctionator(rows, name), { title: "In Auctionator: Shopping, Import, then paste" }),
         copyBtn("TSM", () => FORMATS.tsm(rows), { title: "In TSM: Groups, Import, then paste" }))),
-      matList(rows))) : [el("p", { class: "muted" }, mats ? "Nothing to buy." : "Loading mats…")]));
+      matList(rows))) : apart.length ? [] : [el("p", { class: "muted" }, mats ? "Nothing to buy." : "Loading mats…")]), ...apart);
 
     const groups = [...mail].sort((a, b) => (a[0] ? 0 : 1) - (b[0] ? 0 : 1) || a[0].localeCompare(b[0]));
     mailBody.replaceChildren(...groups.map((g) => {
@@ -1191,10 +1278,12 @@ function renderPlanner() {
       return el("div", { class: "part" },
         el("div", { class: "part-head" },
           who ? el("h3", {}, "Mail ", el("button", { type: "button", class: "name-btn", title: "Click to copy the name", onclick: (e) => copy(who, e.currentTarget) }, who)) : el("h3", { class: "none" }, "No crafter picked yet"),
-          el("div", { class: "btns" }, who ? copyBtn("Letter", () => letter(g), { title: "Copies a message for the in-game mail" }, "mail") : null, copyBtn("Copy", () => mailText(g)))),
-        el("p", { class: "for" }, "for ", box.items.map(([n, q]) => `${q.toLocaleString()}× ${n}`).join(", ")),
+          el("div", { class: "btns" }, who ? el("button", { type: "button", class: "btn btn-sm", title: "Copies a message for the in-game mail", onclick: (e) => { const m = letter(g); copy(m.text, e.currentTarget, m.left ? `Copied, but ${plural(m.left, "item")} didn't fit` : "Copied!"); } }, icon("mail"), "Letter") : null, copyBtn("Copy", () => mailText(g)))),
+        el("p", { class: "for" }, "for ", itemsOf(box)),
         matList(sortMats(box.mats)));
     }));
+    if (!groups.length) mailBody.replaceChildren(el("p", { class: "muted" }, mats ? "Nobody to mail." : "Loading mats…"));
+    copyAll.hidden = groups.length < 2;
     copyAll.onclick = () => copy(groups.map(mailText).join("\n\n"), copyAll);
     tooltips();
   }
@@ -1240,7 +1329,7 @@ function planSearch(typed) {
     results.replaceChildren(...(found.length ? found.map((it, i) => el("button", { type: "button", id: `res-${it.k}`, class: "result", role: "option", tabindex: "-1", onmousemove: () => { if (at !== i) mark(i); }, onclick: () => add(it) },
       itemIcon(it.k, { quality: it.quality, glyph: `p-${it.prof.id}`, cls: "ico-s" }), el("span", { class: `q${it.quality}` }, highlighted(it.name, q)),
       it.bop ? el("span", { class: "bop" }, "BoP") : null,
-      el("span", { class: "result-side" }, it.prof.name, app.loaded ? el("span", {}, it.crafters.length ? plural(it.crafters.length, "crafter") : "nobody yet") : null)))
+      el("span", { class: "result-side" }, it.prof.name, app.loaded ? el("span", { class: it.crafters.length ? "" : "none" }, it.crafters.length ? plural(it.crafters.length, "crafter") : "nobody yet") : null)))
       : [el("p", { class: "muted" }, "No recipes match that.")]));
     results.hidden = q.text.length < 2;
     input.setAttribute("aria-expanded", String(!results.hidden));
@@ -1252,7 +1341,7 @@ function planSearch(typed) {
     if (e.key === "Enter") { e.preventDefault(); if (found[at] && !results.hidden) add(found[at]); }
     if (e.key === "Escape") { input.value = ""; show(); }
   });
-  const box = el("div", { class: "plan-add" }, el("div", { class: "plan-find" }, input, results), el("button", { type: "button", class: "btn", onclick: openSims }, "Import from WoWSims"));
+  const box = el("div", { class: "plan-add" }, el("div", { class: "plan-find" }, input, results), el("button", { type: "button", id: "sims-btn", class: "btn", onclick: openSims }, "Import from WoWSims"));
   box.addEventListener("focusout", (e) => { if (!box.contains(e.relatedTarget)) setTimeout(() => { if (!box.contains(document.activeElement)) results.hidden = true; }, 150); });
   input.addEventListener("focus", () => { if (input.value) show(); });
   if (typed) queueMicrotask(show);
@@ -1277,7 +1366,7 @@ function simsIds(text) {
 function simsLink(id) { // an item the site doesn't list, named from Wowhead
   const k = `i${id}`, a = el("a", { class: "item q1", href: wowheadUrl(k), target: "_blank", rel: "noopener" }, matName(id));
   const box = el("span", { class: "sims-item" }, itemIcon(k, { glyph: "planner", cls: "ico-xs" }), a);
-  fetchTip(k).then((t) => { if (t?.name) { a.textContent = t.name; a.className = `item q${t.quality ?? 1}`; } });
+  lookUp(k, true).then((t) => { if (t?.name) { a.textContent = t.name; a.className = `item q${t.quality ?? 1}`; } });
   return box;
 }
 let simsPicked = [];
@@ -1294,6 +1383,7 @@ function checkSims() {
     skipped.length ? el("div", {}, `Skipped ${skipped.length} that ${skipped.length === 1 ? "isn't" : "aren't"} crafted: `, skipped.map(simsLink)) : "");
   tooltips();
 }
+const BEHIND = () => document.querySelectorAll(".topbar, .layout, .foot, .tabbar");
 function openSims() {
   const dlg = $("#wowsims");
   $("[name=json]", dlg).value = ""; $("[name=count]", dlg).value = "1";
@@ -1302,14 +1392,19 @@ function openSims() {
   // Not showModal(): a modal dialog sits in the browser's top layer, above Wowhead's tooltips
   dlg.show();
   document.body.classList.add("dialog-open");
+  BEHIND().forEach((n) => { n.inert = true; });
   $("[name=json]", dlg).focus();
 }
 function setupSims() {
   const dlg = $("#wowsims");
   $("[name=json]", dlg).addEventListener("input", checkSims);
   $("[data-close]", dlg).addEventListener("click", () => dlg.close());
-  dlg.addEventListener("close", () => document.body.classList.remove("dialog-open"));
-  dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); dlg.close(); } });
+  dlg.addEventListener("close", () => {
+    document.body.classList.remove("dialog-open");
+    BEHIND().forEach((n) => { n.inert = false; });
+    $("#sims-btn")?.focus({ preventScroll: true });
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && dlg.open) { e.preventDefault(); dlg.close(); } });
   $("form", dlg).addEventListener("submit", (e) => {
     e.preventDefault();
     checkSims();
@@ -1349,7 +1444,7 @@ const frCount = () => (app.loaded || app.featured.size ? visible([...app.feature
 function renderSide() {
   const all = app.profs.reduce((n, p) => n + visible(p.items).length, 0);
   $("#side").replaceChildren(
-    navBtn("planner", "Planner", icon("planner", "nav-i"), plan.length || "", { cls: "nav-plan" }),
+    navBtn("planner", "Planner", icon("planner", "nav-i"), planned() || "", { cls: "nav-plan" }),
     navBtn("featured", FR, icon("star", "nav-i"), frCount()),
     navBtn("crafters", "Crafters", icon("people", "nav-i"), app.loaded ? app.people.size : "…"),
     navBtn("all", "All professions", icon("all", "nav-i"), all),
@@ -1368,7 +1463,7 @@ function renderPhoneNav() {
     tab("featured", "Requested", "star", state.view === "featured", () => openView("featured")),
     tab("all", "Professions", "all", state.view === "all" || isProf(), () => openView(isProf() ? "all" : app.lastProf || "all")),
     tab("crafters", "Crafters", "people", state.view === "crafters" || state.view === "crafter", () => openView("crafters")),
-    tab("planner", "Planner", "planner", state.view === "planner", () => openView("planner"), plan.length));
+    tab("planner", "Planner", "planner", state.view === "planner", () => openView("planner"), planned()));
   const bar = $("#profbar");
   bar.hidden = !(state.view === "all" || isProf());
   if (bar.hidden) return;
@@ -1409,7 +1504,7 @@ function renderTools() {
     state.view === "crafter" && person?.only ? el("label", { class: "btn check" }, el("input", { type: "checkbox", id: "only", checked: state.only, onchange: (e) => go({ only: e.target.checked, item: null }, { replace: true }) }), el("span", { class: "tick" }, icon("check")), `Only they know (${person.only})`) : null,
     select("sort", "Sort items", state.sort, Object.entries(SORTS).map(([k, v]) => [k, v[0]]), (v) => go({ sort: v }, { replace: true })),
     el("label", { class: "btn check", title: "Bind on Pickup items can only be used by the person who crafts them" }, el("input", { type: "checkbox", id: "hide-bop", checked: state.hideBop, onchange: (e) => go({ hideBop: e.target.checked }, { replace: true }) }), el("span", { class: "tick" }, icon("check")), "Hide BoP"),
-    el("button", { type: "button", id: "filter-btn", class: "btn" + (app.filtersOpen ? " pressed" : ""), "aria-expanded": String(app.filtersOpen), "aria-controls": "filters", onclick: () => { app.filtersOpen = !app.filtersOpen; renderTools(); renderFilters(); $("#filter-btn").focus(); } }, icon("filter"), "Filters", n ? count(n) : null),
+    el("button", { type: "button", id: "filter-btn", class: "btn" + (app.filtersOpen ? " pressed" : ""), "aria-expanded": String(app.filtersOpen), "aria-controls": "filters", onclick: () => { app.filtersOpen = !app.filtersOpen; renderTools(); renderFilters(); renderChips(); renderRuler(lastList?.hits || []); $("#filter-btn").focus(); } }, icon("filter"), "Filters", n ? count(n) : null),
   ].filter(Boolean));
 }
 
@@ -1419,26 +1514,26 @@ function renderFilters() {
   if (box.hidden) return;
   const flip = (set, v) => { const s = new Set(set); s.has(v) ? s.delete(v) : s.add(v); return s; };
   const opt = (id, label, on, fn, cls = "") => el("button", { type: "button", id, class: `opt ${cls}${on ? " on" : ""}`, "aria-pressed": String(on), onclick: fn }, label);
-  box.replaceChildren(
-    el("div", { class: "f-group", role: "group", "aria-label": "Rarity" }, el("span", { class: "f-label" }, "Rarity"), Object.entries(RARITY).map(([q, name]) => opt(`f-q${q}`, name, state.rarity.has(+q), () => go({ rarity: flip(state.rarity, +q), item: null }, { replace: true }), `q${q}`))),
-    el("div", { class: "f-group", role: "group", "aria-label": "Recipe source" }, el("span", { class: "f-label" }, "Recipe from"), Object.entries(SOURCES).map(([id, [name]]) => opt(`f-${id}`, name, state.source.has(id), () => go({ source: flip(state.source, id), item: null }, { replace: true })))),
-    state.view === "crafter" ? "" : el("div", { class: "f-group", role: "group", "aria-label": "Guild" }, el("span", { class: "f-label" }, "Guild"), opt("f-missing", "Nobody can craft it yet", state.missing, () => go({ missing: !state.missing, item: null }, { replace: true }))));
+  const group = (label, ...opts) => el("div", { class: "f-group", role: "group", "aria-label": label }, el("span", { class: "f-label" }, label), ...opts);
+  $("#f-groups").replaceChildren(
+    group("Rarity", Object.entries(RARITY).map(([q, name]) => opt(`f-q${q}`, name, state.rarity.has(+q), () => go({ rarity: flip(state.rarity, +q), item: null }, { replace: true }), `q${q}`))),
+    group("Recipe from", Object.entries(SOURCES).map(([id, [name]]) => opt(`f-${id}`, name, state.source.has(id), () => go({ source: flip(state.source, id), item: null }, { replace: true })))),
+    state.view === "crafter" ? "" : group("Guild", opt("f-missing", "Nobody can craft it yet", state.missing, () => go({ missing: !state.missing, item: null }, { replace: true }))));
+  $("#f-clear").hidden = !filterCount();
 }
-function clearFilters() { go({ rarity: new Set(), source: new Set(), missing: false, item: null }, { replace: true }); }
+function clearFilters() { go({ rarity: new Set(), source: new Set(), missing: false, skill: [0, MAX_SKILL], item: null }, { replace: true }); }
 
 // What's narrowing the list, each with an × to take it off
 function renderChips() {
   const box = $("#chips");
   const list = [];
   const add = (label, off) => list.push(el("button", { type: "button", class: "opt on", title: "Remove", onclick: off }, label, icon("x")));
-  if (isList()) {
+  if (isList() && !app.filtersOpen) {
     if (narrowed()) add(`Skill ${state.skill[0]} to ${state.skill[1]}`, () => go({ skill: [0, MAX_SKILL] }, { replace: true }));
-    if (!app.filtersOpen) {
-      for (const q of state.rarity) add(RARITY[q], () => { state.rarity.delete(q); go({}, { replace: true }); });
-      for (const s of state.source) add(SOURCES[s][0], () => { state.source.delete(s); go({}, { replace: true }); });
-      if (state.missing) add("Nobody can craft it yet", () => go({ missing: false }, { replace: true }));
-    }
-    if (list.length > 1) list.push(el("button", { type: "button", class: "text-btn", onclick: () => { state.skill = [0, MAX_SKILL]; clearFilters(); } }, "Clear all"));
+    for (const q of state.rarity) add(RARITY[q], () => { state.rarity.delete(q); go({}, { replace: true }); });
+    for (const s of state.source) add(SOURCES[s][0], () => { state.source.delete(s); go({}, { replace: true }); });
+    if (state.missing) add("Nobody can craft it yet", () => go({ missing: false }, { replace: true }));
+    if (list.length > 1) list.push(el("button", { type: "button", class: "text-btn", onclick: clearFilters }, "Clear all"));
   }
   box.hidden = !list.length;
   box.replaceChildren(...list);
@@ -1446,21 +1541,45 @@ function renderChips() {
 
 function render() {
   if (!app.catalog) return;
-  const focus = document.activeElement?.id, typing = focus && document.activeElement.selectionStart;
+  const spot = focusSpot();
   if (isProf()) app.lastProf = state.view;
   document.body.dataset.view = state.view;
+  document.body.classList.toggle("searching", isList() && !!state.query.trim());
   renderSide(); renderPhoneNav(); renderHead(); renderTools(); renderFilters(); renderChips();
   $("#search-clear").hidden = !state.query;
-  if (!isList()) $("#ruler").hidden = true;
   if (state.view === "planner") renderPlanner();
   else if (state.view === "crafters") renderCrafters();
   else renderList();
-  // redrawing replaces buttons and boxes; put the keyboard back where it was
-  if (focus && document.activeElement?.id !== focus) {
-    const n = document.getElementById(focus);
-    n?.focus({ preventScroll: true });
-    if (n && typeof typing === "number" && n.setSelectionRange) try { n.setSelectionRange(typing, typing); } catch { /* number boxes can't */ }
+  if (spot) focusAgain(spot);
+  app.hold?.();
+}
+
+// Redrawing replaces buttons and boxes, so remember where the keyboard was and put it back
+const FOCUSABLE = "a[href], button:not(:disabled), input, select:not(:disabled), textarea";
+function focusSpot() {
+  const a = document.activeElement;
+  if (!a || a === document.body || a.closest("dialog")) return null;
+  if (a.id) return { id: a.id, typing: a.selectionStart };
+  const box = a.closest("[data-row], [data-k], [data-who], #chips, .details");
+  if (!box) return null;
+  const name = ["row", "k", "who"].find((n) => box.dataset[n]);
+  return { key: box.id ? `#${box.id}` : name ? `[data-${name}="${CSS.escape(box.dataset[name])}"]` : ".details",
+    n: [...box.querySelectorAll(FOCUSABLE)].indexOf(a), at: [...box.parentElement.children].indexOf(box), kin: box.classList[0] };
+}
+function focusAgain({ id, typing, key, n, at, kin }) {
+  if (id) {
+    const box = document.getElementById(id);
+    if (!box || document.activeElement === box) return;
+    box.focus({ preventScroll: true });
+    if (typeof typing === "number" && box.setSelectionRange) try { box.setSelectionRange(typing, typing); } catch { /* number boxes can't */ }
+    return;
   }
+  // gone (a removed plan row, the last filter)? the next one along, then the nearest thing that makes sense
+  const rows = kin === "plan-row" ? document.querySelectorAll(".plan-row") : [];
+  const box = $(key) || rows[Math.min(at, rows.length - 1)];
+  const spots = box && !box.hidden ? [...box.querySelectorAll(FOCUSABLE)] : [];
+  const next = spots[Math.min(n, spots.length - 1)] || (TOUCH.matches ? null : key === "#chips" ? $("#filter-btn") : $("#plan-search"));
+  next?.focus({ preventScroll: true });
 }
 
 /* ---------- Footer: last guild sync and Wowhead refresh ---------- */
@@ -1475,6 +1594,24 @@ function showStatus(sel, iso, staleDays) {
 }
 
 /* ---------- Navigation ---------- */
+// What Back needs to land where you were: how much of the list was drawn, how far down, and where a search began
+const place = () => ({ limit: app.limit, y: Math.round(scrollY), before: app.before });
+const keepPlace = () => { try { history.replaceState(place(), ""); } catch { /* fine */ } };
+function goToPlace(y) {
+  const to = () => scrollTo(0, y);
+  to();
+  app.hold = to; // names arriving can change row heights: stay put until the person moves
+}
+// Puts a row right under the search bar
+function goToRow(k) {
+  const to = () => {
+    const r = $(`.row[data-row="${k}"]`);
+    if (r) scrollTo(0, Math.max(0, r.getBoundingClientRect().top + scrollY - $(".topbar").offsetHeight - ($(".row-head")?.offsetHeight || 0) - 8));
+  };
+  to();
+  app.hold = to;
+}
+
 // Every view has its own address, so links can be shared and the Back button works
 function writeUrl(replace) {
   const p = new URLSearchParams();
@@ -1492,7 +1629,7 @@ function writeUrl(replace) {
   if (state.item) p.set("item", state.item);
   const url = p.size ? `?${p}` : location.pathname;
   if (`?${p}` === (location.search || "?")) return;
-  try { history[replace ? "replaceState" : "pushState"](null, "", url); } catch { /* opened as a file in a strict browser: the address just stays put */ }
+  try { history[replace ? "replaceState" : "pushState"](place(), "", url); } catch { /* opened as a file in a strict browser: the address just stays put */ }
 }
 function readUrl() {
   const p = new URLSearchParams(location.search);
@@ -1500,15 +1637,17 @@ function readUrl() {
   if (p.get("c")) { state.view = "crafter"; state.who = p.get("c"); } else state.view = p.get("p") || "featured";
   state.group = p.get("g");
   state.only = p.get("only") === "1";
-  if (SORTS[p.get("s")]) state.sort = p.get("s");
+  if (Object.hasOwn(SORTS, p.get("s"))) state.sort = p.get("s");
   state.hideBop = p.get("bop") !== "1";
   const sk = /^(\d+)-(\d+)$/.exec(p.get("sk") || "");
   if (sk && +sk[1] < +sk[2]) state.skill = [Math.min(MAX_SKILL - 5, +sk[1]), Math.min(MAX_SKILL, +sk[2])];
   state.rarity = new Set((p.get("r") || "").split(".").map(Number).filter((q) => RARITY[q]));
-  state.source = new Set((p.get("src") || "").split(".").filter((s) => SOURCES[s]));
+  state.source = new Set((p.get("src") || "").split(".").filter((s) => Object.hasOwn(SOURCES, s)));
   state.missing = p.get("missing") === "1";
   state.query = p.get("q") || "";
   state.item = p.get("item");
+  const shared = /[#&]plan=([^&]+)/.exec(location.hash), lines = shared ? textToPlan(shared[1]) : [];
+  if (lines.length) { app.shared = lines; state.view = "planner"; }
   $("#search").value = state.query;
 }
 // Fixes up an address that points at something that isn't there
@@ -1525,12 +1664,15 @@ function checkState() {
 }
 function go(changes, { replace = false } = {}) {
   const from = state.view + state.who + state.group;
+  if (!replace) keepPlace();
+  app.hold = null;
   Object.assign(state, changes);
   if ($("#search").value.trim() !== state.query.trim()) $("#search").value = state.query;
   app.limit = PAGE;
   render();
   writeUrl(replace);
   if (from !== state.view + state.who + state.group && scrollY > 0) scrollTo(0, 0);
+  keepPlace();
 }
 
 // Searching jumps to All professions; clearing the search goes back to where it started
@@ -1538,11 +1680,19 @@ function search(text) {
   const was = state.query.trim(), now = text.trim();
   if ($("#search").value !== text) $("#search").value = text;
   const changes = { query: text, item: null };
+  let back = null;
   if (now && !was) {
-    app.before = { view: state.view, group: state.group, who: state.who, only: state.only };
+    app.before = { view: state.view, group: state.group, who: state.who, only: state.only, missing: state.missing, skill: state.skill, y: Math.round(scrollY), limit: app.limit };
     Object.assign(changes, { view: "all", group: null, who: null, only: false, skill: [0, MAX_SKILL], missing: false });
-  } else if (!now && was && app.before) { Object.assign(changes, app.before); app.before = null; }
+  } else if (!now && was && app.before) {
+    const { y, limit, ...rest } = app.before;
+    Object.assign(changes, rest);
+    app.before = null;
+    back = { y, limit };
+  }
   go(changes, { replace: !!was });
+  if (now && scrollY > 0) scrollTo(0, 0);
+  if (back) { app.limit = back.limit || PAGE; render(); goToPlace(back.y || 0); }
 }
 
 /* ---------- Start ---------- */
@@ -1555,6 +1705,9 @@ async function start() {
   addEventListener("resize", () => { measure(); fitChips(); });
   document.fonts?.ready.then(() => { nameWidths.clear(); document.querySelectorAll(".chiplist").forEach((b) => { b.room = null; }); if (app.catalog) fitChips(); if (ruler) drawRuler(); });
   readUrl();
+  try { history.scrollRestoration = "manual"; } catch { /* the browser's own way is fine too */ }
+  app.limit = history.state?.limit || PAGE;
+  app.before = history.state?.before || null;
 
   try {
     const res = await fetch("data/crafts.json", { cache: "no-cache" });
@@ -1570,12 +1723,11 @@ async function start() {
   if (saved?.items) { try { unpackGuild(saved); app.loaded = app.saved = true; showStatus("#last-sync", app.lastSync, 7); } catch { app.rows = []; } }
   buildGuild();
   loadPlan();
-  const shared = /[#&]plan=([^&]+)/.exec(location.hash);
-  if (shared) { const lines = textToPlan(shared[1]); if (lines.length) { app.shared = lines; state.view = "planner"; } }
   checkState();
   setupSims();
   render();
-  if (state.item) requestAnimationFrame(() => $(`.row[data-row="${state.item}"]`)?.scrollIntoView({ block: "center" }));
+  if (history.state?.y != null) goToPlace(history.state.y);
+  else if (state.item) goToRow(state.item);
 
   // --- search box
   let t;
@@ -1585,6 +1737,7 @@ async function start() {
     if (e.key === "Escape") { clearTimeout(t); search(""); }
     if (e.key === "Enter") { clearTimeout(t); search(box.value); if (TOUCH.matches) box.blur(); }
   });
+  $("#f-clear").addEventListener("click", () => { clearFilters(); $("#filter-btn").focus(); });
   $("#search-clear").addEventListener("click", () => { search(""); box.focus(); });
 
   // --- anywhere on a row opens it, except its own buttons and links
@@ -1597,10 +1750,19 @@ async function start() {
     if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey) { e.preventDefault(); box.focus(); box.select(); }
     if (e.key === "Escape" && !typing && state.item && !$("dialog[open]")) toggleRow(state.item);
   });
-  addEventListener("popstate", () => { app.before = null; readUrl(); checkState(); app.limit = PAGE; render(); });
+  addEventListener("popstate", () => {
+    const s = history.state || {};
+    app.hold = null; app.before = s.before || null; app.limit = s.limit || PAGE;
+    readUrl(); checkState(); render();
+    goToPlace(s.y || 0);
+  });
+  let placing;
+  addEventListener("scroll", () => { clearTimeout(placing); placing = setTimeout(keepPlace, 250); }, { passive: true });
+  for (const e of ["wheel", "touchmove", "pointerdown", "keydown"]) addEventListener(e, () => { app.hold = null; }, { passive: true, capture: true });
+  addEventListener("storage", (e) => { if (e.key === STORE.plan || e.key === null) syncPlan(); });
   PHONE.addEventListener("change", render);
   // Pick up new names when coming back to the tab
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - app.fetchedAt > 60000) loadGuild(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) return; syncPlan(); if (Date.now() - app.fetchedAt > 60000) loadGuild(); });
 
   loadGuild();
   loadMats().then(() => { if (state.query.trim() && isList()) render(); });

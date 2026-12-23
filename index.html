@@ -85,8 +85,14 @@
         </div>
         <div class="head-tools" id="tools"></div>
       </div>
-      <div id="filters" class="filters" hidden></div>
-      <div id="ruler" class="ruler" hidden></div>
+      <div id="filters" class="filters" hidden>
+        <div id="f-groups" class="f-groups"></div>
+        <div class="f-group f-skill" role="group" aria-label="Skill needed">
+          <span class="f-label">Skill needed</span>
+          <div id="ruler" class="ruler"></div>
+        </div>
+        <button type="button" id="f-clear" class="text-btn" hidden>Clear filters</button>
+      </div>
       <div id="chips" class="chips" hidden></div>
       <div id="view"></div>
     </main>

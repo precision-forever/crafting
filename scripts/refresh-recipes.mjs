@@ -77,7 +77,7 @@ function get(url, tries = 2) {
 
 // Wowhead pages embed lists as `var listviewX = [...];` (JS, not always strict JSON)
 // Reagents for the planner, gathered from the spell list pages (no extra requests)
-const MATS = { items: {}, mats: {}, yield: {} };
+const MATS = { items: {}, mats: {}, yield: {}, spellIcons: {} };
 const spellRows = [];
 
 async function listview(path, name) {
@@ -85,6 +85,9 @@ async function listview(path, name) {
   // reagent names, quality and icons ride along on the page
   for (const m of html.matchAll(/WH\.Gatherer\.addData\(3,\s*\d+,\s*(\{[\s\S]*?\})\);/g)) {
     try { for (const [k, v] of Object.entries(JSON.parse(m[1]))) MATS.items[k] = [v.name_enus, v.quality, v.icon]; } catch { /* skip */ }
+  }
+  for (const m of html.matchAll(/WH\.Gatherer\.addData\(6,\s*\d+,\s*(\{[\s\S]*?\})\);/g)) {
+    try { for (const [k, v] of Object.entries(JSON.parse(m[1]))) if (v.icon) MATS.spellIcons[k] = v.icon; } catch { /* skip */ }
   }
   const key = `var ${name} = `;
   const i = html.indexOf(key);
@@ -453,8 +456,10 @@ async function main() {
   }
   const block = (o, f) => Object.entries(o).map(([k, v]) => `  "${k}": ${f(v)}`).join(",\n");
   if (Object.keys(MATS.mats).length > known.size * 0.8) {
-    fs.writeFileSync("data/mats.json", `{"items": {\n${block(items, (v) => JSON.stringify(v))}\n},\n"mats": {\n${block(Object.fromEntries(Object.entries(MATS.mats).sort()), (v) => JSON.stringify(v))}\n},\n"yield": {\n${block(Object.fromEntries(Object.entries(MATS.yield).sort()), String)}\n}}\n`);
-    console.log(`Mats: ${Object.keys(MATS.mats).length} recipes, ${Object.keys(items).length} reagents`);
+    // icons of what each recipe makes, so the site doesn't have to ask Wowhead for them one by one
+    const icons = Object.fromEntries([...known].sort().map((k) => [k, k[0] === "i" ? MATS.items[k.slice(1)]?.[2] : MATS.spellIcons[k.slice(1)]]).filter(([, v]) => v));
+    fs.writeFileSync("data/mats.json", `{"items": {\n${block(items, (v) => JSON.stringify(v))}\n},\n"mats": {\n${block(Object.fromEntries(Object.entries(MATS.mats).sort()), (v) => JSON.stringify(v))}\n},\n"yield": {\n${block(Object.fromEntries(Object.entries(MATS.yield).sort()), String)}\n},\n"icons": {\n${block(icons, (v) => JSON.stringify(v))}\n}}\n`);
+    console.log(`Mats: ${Object.keys(MATS.mats).length} recipes, ${Object.keys(items).length} reagents, ${Object.keys(icons).length} icons`);
   } else {
     console.warn(`Mats: only ${Object.keys(MATS.mats).length} recipes had reagents, leaving data/mats.json unchanged`);
   }
