@@ -366,9 +366,9 @@ body[data-view=featured] .row:not(:hover) .star.on:not(:focus-visible) { opacity
 .plan-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
 .plan-next { justify-content: flex-end; margin: 0 0 10px; }
 .spacer { flex: 1; }
-.plan-out { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 24px; padding-top: 26px; border-top: 1px solid #4a4d54; }
-.panel:first-child { padding-right: 28px; }
-.panel + .panel { padding-left: 28px; border-left: 1px solid #4a4d54; }
+.plan-out { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin: 24px -12px 0; border-top: 1px solid #4a4d54; }
+.panel:first-child { padding: 26px 28px 0 12px; }
+.panel + .panel { padding: 26px 12px 0 28px; border-left: 1px solid #4a4d54; }
 .panel header { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin-bottom: 8px; }
 .panel h2 { font-size: 18px; font-weight: 600; font-stretch: 115%; }
 .part + .part { margin-top: 26px; }
@@ -443,6 +443,9 @@ body.dialog-open::after { content: ""; position: fixed; inset: 0; z-index: 999; 
   .head-tools { width: 100%; }
   .head-tools .btn, .head-tools .select { min-height: 40px; }
   .head-tools .select { flex: 1 1 100px; min-width: 0; }
+  /* with two menus beside it, the Filters button is just its icon so both menus can be read */
+  .head-tools:has(#group) #filter-btn .label { display: none; }
+  .head-tools:has(#group) .select { padding-inline: 10px 24px; background-position: right 9px center; font-size: 14px; }
 
   .profbar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; margin: 0 -6px 14px; }
   .profbar button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 5px; border: 0; border-radius: 6px; background: none; color: var(--ash); font-size: 12px; font-stretch: 80%; line-height: 1.2; }
@@ -499,8 +502,8 @@ body.dialog-open::after { content: ""; position: fixed; inset: 0; z-index: 999; 
   .plan-row > .icon-btn { grid-area: x; width: 36px; height: 36px; }
   .plan-mats { grid-area: mats; padding-left: 0; }
   .plan-out { grid-template-columns: minmax(0, 1fr); }
-  .panel:first-child { padding-right: 0; }
-  .panel + .panel { margin-top: 26px; padding: 26px 0 0; border-left: 0; border-top: 1px solid #4a4d54; }
+  .panel:first-child { padding: 26px 12px 0; }
+  .panel + .panel { margin-top: 26px; padding: 26px 12px 0; border-left: 0; border-top: 1px solid #4a4d54; }
   .result-side span:not(.none) { display: none; }
   .btns .btn-sm { min-height: 34px; padding-inline: 12px; }
 

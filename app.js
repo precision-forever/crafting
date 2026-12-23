@@ -1510,7 +1510,7 @@ function renderTools() {
     state.query.trim()
       ? select("sort", "Sort results", app.resultSort || "", [["", "Best match"], ...Object.entries(SORTS).map(([k, v]) => [k, v[0]])], (v) => { app.resultSort = v || null; render(); })
       : select("sort", "Sort items", state.sort, Object.entries(SORTS).map(([k, v]) => [k, v[0]]), (v) => go({ sort: v }, { replace: true })),
-    el("button", { type: "button", id: "filter-btn", class: "btn" + (app.filtersOpen ? " pressed" : ""), "aria-expanded": String(app.filtersOpen), "aria-controls": "filters", onclick: () => { app.filtersOpen = !app.filtersOpen; renderTools(); renderFilters(); renderChips(); renderRuler(lastList?.hits || []); $("#filter-btn").focus(); } }, icon("filter"), "Filters", n ? count(n) : null),
+    el("button", { type: "button", id: "filter-btn", "aria-label": n ? `Filters, ${n} on` : "Filters", class: "btn" + (app.filtersOpen ? " pressed" : ""), "aria-expanded": String(app.filtersOpen), "aria-controls": "filters", onclick: () => { app.filtersOpen = !app.filtersOpen; renderTools(); renderFilters(); renderChips(); renderRuler(lastList?.hits || []); $("#filter-btn").focus(); } }, icon("filter"), el("span", { class: "label" }, "Filters"), n ? count(n) : null),
   ].filter(Boolean));
 }
 
@@ -1524,8 +1524,8 @@ function renderFilters() {
   $("#f-groups").replaceChildren(
     group("Rarity", Object.entries(RARITY).map(([q, name]) => opt(`f-q${q}`, name, state.rarity.has(+q), () => go({ rarity: flip(state.rarity, +q), item: null }, { replace: true }), `q${q}`))),
     group("Recipe from", Object.entries(SOURCES).map(([id, [name]]) => opt(`f-${id}`, name, state.source.has(id), () => go({ source: flip(state.source, id), item: null }, { replace: true })))),
-    group("BoP items", el("label", { class: "opt check", title: "Bind on Pickup items can only be used by the person who crafts them" }, el("input", { type: "checkbox", id: "hide-bop", checked: state.hideBop, onchange: (e) => go({ hideBop: e.target.checked }, { replace: true }) }), el("span", { class: "tick" }, icon("check")), "Hide BoP")),
-    state.view === "crafter" ? "" : group("Guild", opt("f-missing", "Nobody can craft it yet", state.missing, () => go({ missing: !state.missing, item: null }, { replace: true }))));
+    group("Other", el("label", { class: "opt check", title: "Bind on Pickup items can only be used by the person who crafts them" }, el("input", { type: "checkbox", id: "hide-bop", checked: state.hideBop, onchange: (e) => go({ hideBop: e.target.checked }, { replace: true }) }), el("span", { class: "tick" }, icon("check")), "Hide BoP"),
+      state.view === "crafter" ? "" : opt("f-missing", "Nobody can craft it yet", state.missing, () => go({ missing: !state.missing, item: null }, { replace: true }))));
   $("#f-clear").hidden = !filterCount();
 }
 function clearFilters() { go({ rarity: new Set(), source: new Set(), missing: false, skill: [0, MAX_SKILL], item: null }, { replace: true }); }
