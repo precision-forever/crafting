@@ -26,6 +26,8 @@ const STORE = {
   guild: "precision-crafting:guild",      // last crafter names, shown right away on the next visit
   seen: "precision-crafting:seen",        // what this browser saw last time, to spot new recipes
   news: "precision-crafting:news",
+  lists: "precision-crafting:lists",      // saved lists: [{ name, lines }]
+  list: "precision-crafting:list",        // the one last saved or opened
   icons: "precision-crafting:icons",
 };
 
@@ -113,7 +115,8 @@ const app = {
   coverage: null,       // "What the guild can craft" opened or closed by hand
   hold: null,           // keeps the page where it should be while names are still arriving
   peopleProf: null, peopleSort: "name",
-  shared: null,         // a plan opened from someone's link
+  saving: false,        // naming a list to save
+  listsOpen: false,     // the saved lists menu
 };
 
 const PHONE = matchMedia("(max-width: 820px)");
@@ -870,7 +873,6 @@ function details(it) {
     TOUCH.matches ? el("div", { class: "d-actions" },
       el("button", { type: "button", class: "btn btn-sm", onclick: () => toggleFeatured(it) }, icon("star"), `${app.featured.has(it.k) ? "Remove from" : "Add to"} ${FR} (officers)`)) : null);
 }
-const siteUrl = () => location.href.split(/[?#]/)[0];
 
 function renderStats(shown, found) {
   const s = $("#stats");
@@ -1129,18 +1131,63 @@ function pickCrafters() {
   }
 }
 
-/* Sharing: the plan goes in the link itself, nothing is uploaded */
-const planToText = () => plan.map((l) => [l.k, l.q, encodeURIComponent(l.c || "").replace(/%20/g, "_")].join(".")).join("~");
-function textToPlan(text) {
-  return String(text || "").split("~").map((part) => {
-    const [k, q, c] = part.split(".");
-    if (!/^[is]\d+$/.test(k) || !(+q > 0)) return null;
-    let who = "";
-    try { who = decodeURIComponent((c || "").replace(/_/g, " ")); } catch { /* leave it empty */ }
-    return { k, q: Math.min(99999, Math.round(+q)), c: who, picked: !!who };
-  }).filter(Boolean);
+/* Saved lists: plans people name and keep, in their own browser like the plan itself */
+const savedLists = () => { const l = store.get(STORE.lists, []); return Array.isArray(l) ? l.filter((x) => x?.name && Array.isArray(x.lines)) : []; };
+const sameList = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+function keepLists(lists) {
+  store.set(STORE.lists, lists);
+  if (JSON.stringify(savedLists()) === JSON.stringify(lists)) return true;
+  toast("Your browser didn't let the site save that. Private windows and blocked site data can cause this.", { error: true });
+  return false;
 }
-const shareUrl = () => `${siteUrl()}?p=planner#plan=${planToText()}`;
+function saveList(name) {
+  name = name.trim().replace(/\s+/g, " ");
+  if (!name || !plan.length) return;
+  const before = savedLists(), there = before.some((l) => sameList(l.name, name));
+  const entry = { name, lines: plan.map(({ k, q, c }) => ({ k, q, c: c || "" })) };
+  const after = [...before.filter((l) => !sameList(l.name, name)), entry].sort((a, b) => a.name.localeCompare(b.name));
+  if (!keepLists(after)) return;
+  store.set(STORE.list, name);
+  app.saving = false;
+  render();
+  $("#save-btn")?.focus({ preventScroll: true });
+  toast(there ? `Updated "${name}"` : `Saved "${name}"`, there ? { undo: () => { keepLists(before); render(); } } : {});
+}
+function openList(l) {
+  app.listsOpen = false; app.saving = false;
+  changePlan(() => { plan = l.lines.map((x) => ({ ...x, picked: !!x.c })); }, `Opened "${l.name}"`);
+  store.set(STORE.list, l.name);
+}
+function deleteList(l) {
+  const before = savedLists(), after = before.filter((x) => x.name !== l.name);
+  if (!keepLists(after)) return;
+  if (!after.length) app.listsOpen = false;
+  render();
+  toast(`Deleted "${l.name}"`, { undo: () => { keepLists(before); render(); } });
+}
+function listsMenu() {
+  const lists = savedLists();
+  if (!lists.length) { app.listsOpen = false; return null; }
+  const now = store.get(STORE.list, "");
+  const shut = () => { app.listsOpen = false; render(); $("#lists-btn")?.focus({ preventScroll: true }); };
+  return el("div", { class: "saved", onkeydown: (e) => { if (e.key === "Escape" && app.listsOpen) { e.stopPropagation(); shut(); } } },
+    el("button", { type: "button", id: "lists-btn", class: "btn" + (app.listsOpen ? " pressed" : ""), "aria-expanded": String(app.listsOpen), "aria-controls": "lists", onclick: () => { app.listsOpen = !app.listsOpen; render(); } }, "Saved lists", count(lists.length)),
+    app.listsOpen ? el("ul", { id: "lists", class: "saved-menu" }, lists.map((l) => el("li", {},
+      el("button", { type: "button", class: "saved-open", onclick: () => openList(l) }, el("span", { class: "saved-name" }, l.name), el("span", { class: "muted" }, plan.length && now === l.name ? `${plural(l.lines.length, "item")}, last opened` : plural(l.lines.length, "item"))),
+      el("button", { type: "button", class: "icon-btn", title: "Delete this list", "aria-label": `Delete ${l.name}`, onclick: () => deleteList(l) }, icon("trash"))))) : null);
+}
+function saveBox() {
+  if (!app.saving) return el("button", { type: "button", id: "save-btn", class: "btn", onclick: () => { app.saving = true; render(); $("#list-name").select(); } }, icon("save"), "Save list");
+  const lists = savedLists();
+  const name = el("input", { id: "list-name", class: "field", type: "text", maxlength: "40", placeholder: "Name, like Raid night", "aria-label": "Name for this list", autocomplete: "off", value: app.saving === true ? store.get(STORE.list, "") || "" : app.saving });
+  const ok = el("button", { type: "submit", class: "btn btn-main" });
+  const label = () => { app.saving = name.value || true; ok.textContent = lists.some((l) => sameList(l.name, name.value)) ? "Replace" : "Save"; ok.disabled = !name.value.trim(); };
+  name.addEventListener("input", label);
+  label();
+  const stop = () => { app.saving = false; render(); $("#save-btn")?.focus({ preventScroll: true }); };
+  name.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); stop(); } });
+  return el("form", { class: "save-form", onsubmit: (e) => { e.preventDefault(); saveList(name.value); } }, name, ok, el("button", { type: "button", class: "btn quiet", onclick: stop }, "Cancel"));
+}
 
 function totals() {
   const shop = new Map(), mail = new Map(), lost = { items: [], mats: new Map() };
@@ -1251,17 +1298,16 @@ function renderPlanner() {
   const copyAll = el("button", { type: "button", class: "btn btn-sm" }, icon("copy"), "Copy all");
   view.replaceChildren(...[
     PLANNER_NOTICE ? el("p", { class: "notice", role: "note" }, PLANNER_NOTICE) : null,
-    app.shared ? sharedBox() : null,
     planSearch(typed),
     need > 0 ? el("div", { class: "plan-bar plan-next" },
       el("button", { type: "button", class: "btn btn-main", title: "Picks crafters so you mail as few people as possible",
         onclick: () => changePlan(pickCrafters, () => `Done. ${plural(new Set(plan.map((l) => l.c).filter(Boolean)).size, "person", "people")} to mail.${lost ? ` ${plural(lost, "item has", "items have")} no crafter in the guild.` : ""}`) }, icon("assign"), `Pick crafters for me (${need})`)
     ) : null,
-    lines.length ? list : app.shared ? null : el("div", { class: "empty" }, el("p", {}, "Your plan is empty. Search above, or import your consumables from WoWSims."), el("p", { class: "muted" }, "Your plan is saved in this browser.")),
+    lines.length ? list : el("div", { class: "empty" }, el("p", {}, "Your plan is empty. Search above, or import your consumables from WoWSims."), el("p", { class: "muted" }, "Your plan is saved in this browser.")),
     lines.length ? el("div", { class: "plan-bar" },
       el("span", { class: "spacer" }),
-      copyBtn("Share plan", shareUrl, { class: "btn", title: "Copies a link that opens this plan for someone else" }, "share"),
-      el("button", { type: "button", class: "btn quiet", onclick: () => changePlan(() => { plan = []; }, "Cleared your plan") }, icon("trash"), "Clear")) : null,
+      saveBox(),
+      app.saving ? null : el("button", { type: "button", class: "btn quiet", onclick: () => changePlan(() => { plan = []; store.remove(STORE.list); }, "Cleared your plan") }, icon("trash"), "Clear")) : null,
     lines.length ? el("div", { class: "plan-out" },
       el("section", { class: "panel" }, el("header", {}, el("h2", {}, "Shopping list")), shopBody),
       el("section", { class: "panel" }, el("header", {}, el("h2", {}, "Mailing list"), copyAll), mailBody)) : null,
@@ -1310,16 +1356,6 @@ function renderPlanner() {
   }
   outputs();
 }
-function sharedBox() {
-  const known = app.shared.filter((l) => app.index.has(l.k));
-  const done = () => { app.shared = null; try { history.replaceState(null, "", location.pathname + location.search); } catch { /* fine */ } };
-  return el("div", { class: "notice shared" },
-    el("p", {}, el("b", {}, `Someone shared a plan with you: ${plural(known.length, "item")}.`), " ", known.slice(0, 4).map((l) => `${l.q}× ${app.index.get(l.k).name}`).join(", "), known.length > 4 ? ` and ${known.length - 4} more.` : "."),
-    el("div", { class: "btns" },
-      el("button", { type: "button", class: "btn btn-main", onclick: () => { done(); changePlan(() => { plan = known; }, plan.length ? "Replaced your plan" : "Opened the shared plan"); } }, plan.length ? "Replace my plan" : "Use this plan"),
-      plan.length ? el("button", { type: "button", class: "btn", onclick: () => { done(); changePlan(() => { for (const l of known) { const have = plan.find((p) => p.k === l.k); if (have) have.q += l.q; else plan.push(l); } }, "Added the shared plan to yours"); } }, "Add to mine") : null,
-      el("button", { type: "button", class: "btn", onclick: () => { done(); render(); } }, "No thanks")));
-}
 
 function planSearch(typed) {
   const results = el("div", { id: "plan-results", class: "results", role: "listbox", hidden: true });
@@ -1362,7 +1398,7 @@ function planSearch(typed) {
     if (e.key === "Enter") { e.preventDefault(); if (found[at] && !results.hidden) add(found[at]); }
     if (e.key === "Escape") { input.value = ""; show(); }
   });
-  const box = el("div", { class: "plan-add" }, el("div", { class: "plan-find" }, input, results), el("button", { type: "button", id: "sims-btn", class: "btn", onclick: openSims }, "Import from WoWSims"));
+  const box = el("div", { class: "plan-add" }, el("div", { class: "plan-find" }, input, results), listsMenu(), el("button", { type: "button", id: "sims-btn", class: "btn", onclick: openSims }, "Import from WoWSims"));
   box.addEventListener("focusout", (e) => { if (!box.contains(e.relatedTarget)) setTimeout(() => { if (!box.contains(document.activeElement)) results.hidden = true; }, 150); });
   input.addEventListener("focus", () => { if (input.value) show(); });
   if (typed) queueMicrotask(show);
@@ -1679,8 +1715,6 @@ function readUrl() {
   state.missing = p.get("missing") === "1";
   state.query = p.get("q") || "";
   state.item = p.get("item");
-  const shared = /[#&]plan=([^&]+)/.exec(location.hash), lines = shared ? textToPlan(shared[1]) : [];
-  if (lines.length) { app.shared = lines; state.view = "planner"; }
   $("#search").value = state.query;
 }
 // Fixes up an address that points at something that isn't there
@@ -1793,7 +1827,8 @@ async function start() {
   let placing;
   addEventListener("scroll", () => { clearTimeout(placing); placing = setTimeout(keepPlace, 250); }, { passive: true });
   for (const e of ["wheel", "touchmove", "pointerdown", "keydown"]) addEventListener(e, () => { app.hold = null; }, { passive: true, capture: true });
-  addEventListener("storage", (e) => { if (e.key === STORE.plan || e.key === null) syncPlan(); });
+  addEventListener("storage", (e) => { if (e.key === STORE.plan || e.key === null) syncPlan(); if (e.key === STORE.lists && state.view === "planner") render(); });
+  document.addEventListener("pointerdown", (e) => { if (app.listsOpen && !e.target.closest(".saved, .toast")) { app.listsOpen = false; $("#lists")?.remove(); $("#lists-btn")?.setAttribute("aria-expanded", "false"); $("#lists-btn")?.classList.remove("pressed"); } });
   PHONE.addEventListener("change", render);
   // Pick up new names when coming back to the tab
   document.addEventListener("visibilitychange", () => { if (document.hidden) return; syncPlan(); if (Date.now() - app.fetchedAt > 60000) loadGuild(); });
