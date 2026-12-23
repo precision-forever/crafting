@@ -1299,7 +1299,7 @@ function renderPlanner() {
       return el("div", { class: "part" },
         el("div", { class: "part-head" },
           who ? el("h3", {}, "Mail ", el("button", { type: "button", class: "name-btn", title: "Click to copy the name", onclick: (e) => copy(who, e.currentTarget) }, who)) : el("h3", { class: "none" }, "No crafter picked yet"),
-          el("div", { class: "btns" }, who ? el("button", { type: "button", class: "btn btn-sm", title: "Copies a message for the in-game mail", onclick: (e) => { const m = letter(g); copy(m.text, e.currentTarget, m.left ? `Copied, but ${plural(m.left, "item")} didn't fit` : "Copied!"); } }, icon("mail"), "Letter") : null, copyBtn("Copy", () => mailText(g)))),
+          el("div", { class: "btns" }, who ? el("button", { type: "button", class: "btn btn-sm", title: "Copies a message for the in-game mail", onclick: (e) => { const m = letter(g); copy(m.text, e.currentTarget, m.left ? `Copied, but ${plural(m.left, "item")} didn't fit` : "Copied!"); } }, icon("mail"), "Letter") : null)),
         el("p", { class: "for" }, "for ", itemsOf(box)),
         matList(sortMats(box.mats)));
     }));
