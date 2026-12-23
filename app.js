@@ -1544,7 +1544,7 @@ function renderFilters() {
   $("#f-groups").replaceChildren(
     group("Rarity", Object.entries(RARITY).map(([q, name]) => opt(`f-q${q}`, name, state.rarity.has(+q), () => go({ rarity: flip(state.rarity, +q), item: null }, { replace: true }), `q${q}`))),
     group("Recipe from", Object.entries(SOURCES).map(([id, [name]]) => opt(`f-${id}`, name, state.source.has(id), () => go({ source: flip(state.source, id), item: null }, { replace: true })))),
-    group("Other", el("label", { class: "opt check", title: "Bind on Pickup items can only be used by the person who crafts them" }, el("input", { type: "checkbox", id: "hide-bop", checked: state.hideBop, onchange: (e) => go({ hideBop: e.target.checked }, { replace: true }) }), el("span", { class: "tick" }, icon("check")), "Hide BoP"),
+    group("Other", opt("hide-bop", "Hide BoP", state.hideBop, () => go({ hideBop: !state.hideBop, item: null }, { replace: true })),
       state.view === "crafter" ? "" : opt("f-missing", "Nobody can craft it yet", state.missing, () => go({ missing: !state.missing, item: null }, { replace: true }))));
   $("#f-clear").hidden = !filterCount();
 }
