@@ -427,6 +427,10 @@ body.dialog-open::after { content: ""; position: fixed; inset: 0; z-index: 999; 
 .foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; min-height: var(--foot); padding: 7px 20px; border-top: 1px solid var(--rule); background: var(--iron); color: var(--ash); font-size: 13px; }
 .foot-status { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .foot b { color: var(--chalk); font-weight: 500; }
+/* green: fresh, amber: overdue, grey: couldn't check */
+.dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--good); vertical-align: 1px; }
+.stale .dot { background: #e0a23a; }
+.unknown .dot { background: #6b7489; }
 .stale b { color: #e0a23a; }
 .unknown b { color: var(--ash); }
 .noscript { padding: 40px; text-align: center; }
