@@ -259,8 +259,14 @@ const iconSeen = "IntersectionObserver" in window ? new IntersectionObserver((en
 }, { rootMargin: "120px" }) : null;
 
 const knownIcon = (k) => icons[k] || mats?.icons?.[k] || (k[0] === "i" && mats?.items?.[k.slice(1)]?.[2]);
+// Pictures already loaded are kept, so redrawing a list shows them right away with no flash of the placeholder
+const pictures = new Map();
 function setIcon(box, name) {
-  const img = el("img", { src: ICON_URL(name), alt: "", decoding: "async", onerror: () => img.remove() });
+  const src = ICON_URL(name), ready = pictures.has(src);
+  const img = el("img", { alt: "", decoding: ready ? "sync" : "async",
+    onload: () => { if (!pictures.has(src)) pictures.set(src, img); box.classList.add("pic"); }, onerror: () => { img.remove(); box.classList.remove("pic"); } });
+  if (ready) box.classList.add("pic");
+  img.src = src;
   box.append(img);
 }
 function fillIcon(box) {
@@ -1418,6 +1424,13 @@ function setupSims() {
 /* ---------- Page parts ---------- */
 const count = (n) => el("span", { class: "count" }, typeof n === "number" ? n.toLocaleString() : n);
 
+// The sidebar and the phone tiles are redrawn on every click, but always with the same icons
+const navIcons = new Map();
+function navIcon(p, where) {
+  const k = `${where}-${p.id}`;
+  if (!navIcons.has(k)) navIcons.set(k, profIcon(p));
+  return navIcons.get(k);
+}
 function navBtn(id, label, ic, n, { cls = "", caret } = {}) {
   const on = state.view === id || (id === "crafters" && state.view === "crafter");
   return el("button", { type: "button", id: `nav-${id}`, class: `nav-btn ${cls}${on ? " on" : ""}`, "aria-current": on ? "page" : null, "aria-expanded": caret ? String(on && app.open) : null,
@@ -1449,7 +1462,7 @@ function renderSide() {
     navBtn("crafters", "Crafters", icon("people", "nav-i"), app.loaded ? app.people.size : "…"),
     navBtn("all", "All professions", icon("all", "nav-i"), all),
     ...app.profs.flatMap((p) => [
-      navBtn(p.id, p.name, profIcon(p), visible(p.items).length, { caret: true }),
+      navBtn(p.id, p.name, navIcon(p, "side"), visible(p.items).length, { caret: true }),
       state.view === p.id && app.open ? el("div", { class: "groups", role: "group", "aria-label": `${p.name} groups` },
         [[null, visible(p.items).length], ...groupsOf(p)].map(([g, n]) => el("button", { type: "button", id: `grp-${g || "all"}`, class: "grp" + (state.group === g ? " on" : ""), "aria-pressed": String(state.group === g),
           onclick: () => go({ group: g, item: null, skill: [0, MAX_SKILL] }) }, el("span", { class: "name" }, g || `All ${p.name}`), count(n)))) : null,
@@ -1468,7 +1481,7 @@ function renderPhoneNav() {
   bar.hidden = !(state.view === "all" || isProf());
   if (bar.hidden) return;
   const tile = (id, label, full, ic) => el("button", { type: "button", id: `tile-${id}`, class: state.view === id ? "on" : "", "aria-label": full, "aria-pressed": String(state.view === id), onclick: () => openView(id) }, ic, el("span", {}, label));
-  bar.replaceChildren(tile("all", "All", "All professions", el("span", { class: "ico" }, icon("all"))), ...app.profs.map((p) => tile(p.id, SHORT[p.id] || p.name, p.name, profIcon(p))));
+  bar.replaceChildren(tile("all", "All", "All professions", el("span", { class: "ico" }, icon("all"))), ...app.profs.map((p) => tile(p.id, SHORT[p.id] || p.name, p.name, navIcon(p, "tile"))));
 }
 
 function renderHead() {

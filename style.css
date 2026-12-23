@@ -71,6 +71,7 @@ a.item:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 .ico .i { width: 58%; height: 58%; }
 .ico img { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); border-radius: 4px; }
+.ico.pic > .i { display: none; } /* the placeholder, once the picture is in */
 .ico-s { width: 22px; height: 22px; border-radius: 4px; }
 .ico-xs { width: 18px; height: 18px; border-radius: 3px; }
 .q-frame2 { --frame: color-mix(in srgb, var(--q2) 45%, #000); }
