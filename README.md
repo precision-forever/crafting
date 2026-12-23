@@ -33,7 +33,7 @@ Crafters are synced from Blizzard for level 60 guild members (see "Guild sync fr
 - **Crafter names in a row** take up to two lines, then "+N". When they don't all fit, a different few show each day so the same people don't get every whisper. Opening the row lists everyone.
 - **Links:** every view, filter, search and open item has its own address, so it can be pasted in Discord, and Back works.
 - **Speed:** the last crafter names are kept in the browser and shown right away, then replaced once Google answers. If Google can't be reached they stay up with a note.
-- **Icons and stats** come from Wowhead's tooltip data, only for rows that stay on screen, and are remembered in the browser. After three failed tries in a row the site leaves Wowhead alone for 5 minutes. The next recipe refresh also saves icon names in `data/mats.json` (`icons`), which takes the place of those lookups.
+- **Icons and stats** come from Wowhead's tooltip data, only for rows that stay on screen, and are remembered in the browser. After three failed tries in a row the site leaves Wowhead alone for 5 minutes. About half the icon names are already in `data/mats.json` (`icons`, from the MIT licensed `wow-classic-items` package). The next recipe refresh also saves icon names in `data/mats.json` (`icons`), which takes the place of those lookups.
 
 ### Files
 
