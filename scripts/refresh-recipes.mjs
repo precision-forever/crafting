@@ -217,7 +217,7 @@ const SLOT = { 1: "Head", 2: "Neck", 3: "Shoulders", 4: "Shirts", 5: "Chest", 20
 const ENCH = { bracer: "Bracers", chest: "Chest", cloak: "Cloaks", boots: "Boots", gloves: "Gloves", shield: "Shields", weapon: "Weapons", "2h weapon": "2H Weapons", necklace: "Necklaces", "off-hand": "Shields" };
 const MERGE = {
   alchemy: { "Stones & Oils": "Oils & Dyes", "Other Gear": "Other", Materials: "Other" },
-  blacksmithing: { "Item Enhancements": "Stones & Enhancements", "Stones & Oils": "Stones & Enhancements", Shields: "Weapons" },
+  blacksmithing: { "Item Enhancements": "Stones & Enhancements", "Stones & Oils": "Stones & Enhancements" },
   enchanting: { Leather: "Materials" },
   engineering: { Waist: "Wearables", Feet: "Wearables", Cloaks: "Wearables", Neck: "Wearables", Shields: "Wearables", Weapons: "Guns", "Item Enhancements": "Scopes", "Stones & Oils": "Other" },
   leatherworking: { Bags: "Quivers & Pouches" },

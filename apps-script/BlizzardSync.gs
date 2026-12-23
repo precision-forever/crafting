@@ -383,7 +383,7 @@ const BZ_INV = { HEAD: 1, NECK: 2, SHOULDER: 3, BODY: 4, CHEST: 5, WAIST: 6, LEG
 const BZ_SLOT = { 1: 'Head', 2: 'Neck', 3: 'Shoulders', 4: 'Shirts', 5: 'Chest', 20: 'Chest', 6: 'Waist', 7: 'Legs', 8: 'Feet', 9: 'Wrists', 10: 'Hands', 11: 'Rings', 12: 'Trinkets', 16: 'Cloaks' };
 const BZ_MERGE = {
   alchemy: { 'Stones & Oils': 'Oils & Dyes', 'Other Gear': 'Other', Materials: 'Other' },
-  blacksmithing: { 'Item Enhancements': 'Stones & Enhancements', 'Stones & Oils': 'Stones & Enhancements', Shields: 'Weapons' },
+  blacksmithing: { 'Item Enhancements': 'Stones & Enhancements', 'Stones & Oils': 'Stones & Enhancements' },
   enchanting: { Leather: 'Materials' },
   engineering: { Waist: 'Wearables', Feet: 'Wearables', Cloaks: 'Wearables', Neck: 'Wearables', Shields: 'Wearables', Weapons: 'Guns', 'Item Enhancements': 'Scopes', 'Stones & Oils': 'Other' },
   leatherworking: { Bags: 'Quivers & Pouches' },
