@@ -8,13 +8,13 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
 :root {
-  --iron: #0d1017;
-  --plate: #151922;
-  --plate-2: #1f2532;
-  --well: #07090e;
-  --well-2: #040509; /* rows under the mouse, and opened ones */
-  --rule: #262d3c;
-  --rule-soft: #1a1f2b;
+  --iron: #0f1219;
+  --plate: #171b24;
+  --plate-2: #212734;
+  --well: #0a0c12;
+  --well-2: #080a0f; /* rows under the mouse, and opened ones */
+  --rule: #282f3e;
+  --rule-soft: #1c212d;
   --chalk: #e7e9ee;
   --ash: #8f97ab;
   --brass: #f0c35a;
