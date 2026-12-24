@@ -1220,7 +1220,9 @@ const stamp = () => new Date().toLocaleString("en-US", { month: "short", day: "n
 const FORMATS = {
   plain: (rows) => rows.map(([id, n]) => `${n}x ${matName(id)}`).join("\n"),
   auctionator: (rows, list) => [`${list} ${stamp()}`, ...rows.map(([id, n]) => `"${matName(id)}";;;;;;;;;;;#;;${n}`)].join("^"),
-  tsm: (rows) => rows.map(([id, n]) => `i:${id}:${n}`).join(","),
+  // TSM's Shopping search: exact name and how many to buy, separated by semicolons. Names rather than
+  // item IDs, because TSM refuses the whole search if it hasn't seen one of the IDs yet
+  tsm: (rows) => rows.map(([id, n]) => `${matName(id)}/exact/x${n}`).join(";"),
 };
 const mailText = ([who, g]) => `${who ? `Mail ${who}` : "No crafter picked yet"} (for ${g.items.map(([n, q]) => `${q}x ${n}`).join(", ")})\n${sortMats(g.mats).map(([id, n]) => `- ${n}x ${matName(id)}`).join("\n")}`;
 // What to write in the in-game mail. The body holds 500 characters, so a long mats list is left out.
@@ -1339,7 +1341,7 @@ function renderPlanner() {
       el("div", { class: "part-head" }, el("h3", {}, title), el("div", { class: "btns" },
         copyBtn("Copy", () => FORMATS.plain(rows)),
         copyBtn("Auctionator", () => FORMATS.auctionator(rows, name), { title: "In Auctionator: Shopping, Import, then paste" }),
-        copyBtn("TSM", () => FORMATS.tsm(rows), { title: "In TSM: Groups, Import, then paste" }))),
+        copyBtn("TSM", () => FORMATS.tsm(rows), { title: "In TSM: Shopping, then paste into the search box" }))),
       matList(rows))) : apart.length ? [] : [el("p", { class: "muted" }, mats ? "Nothing to buy." : "Loading mats…")]), ...apart);
 
     const groups = [...mail].sort((a, b) => (a[0] ? 0 : 1) - (b[0] ? 0 : 1) || a[0].localeCompare(b[0]));
